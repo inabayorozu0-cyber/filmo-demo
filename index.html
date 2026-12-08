@@ -85,7 +85,8 @@
   let store = {}; try { store = JSON.parse(localStorage.getItem(DBK) || "{}"); } catch (e) {}
   const save = () => { try { localStorage.setItem(DBK, JSON.stringify(store)); } catch (e) { __demoLog("エラー", "保存がいっぱい：" + e.message); } };
   const subs = {}, copy = d => JSON.parse(JSON.stringify(d));
-  const snap = name => ({ docs: Object.entries(store[name] || {}).sort((a, b) => String(a[1].at || a[1].created || "").localeCompare(String(b[1].at || b[1].created || ""))).map(([id, d]) => ({ id, data: () => copy(d) })) });
+  const freeze = o => { if (o && typeof o === "object") { Object.values(o).forEach(freeze); Object.freeze(o); } return o; };   // 本物の db と同じく、読んだ中身は凍らせる
+  const snap = name => ({ docs: Object.entries(store[name] || {}).sort((a, b) => String(a[1].at || a[1].created || "").localeCompare(String(b[1].at || b[1].created || ""))).map(([id, d]) => ({ id, data: () => freeze(copy(d)) })) });
   const fire = name => setTimeout(() => (subs[name] || []).forEach(f => { try { f(snap(name)); } catch (e) { __demoLog("エラー", e.message); } }), 0);
   const doc = (name, id) => ({ id,
     set: async d => { (store[name] = store[name] || {})[id] = copy(d); save(); fire(name); },
@@ -142,6 +143,9 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&family=Noto+Sans+JP:wght@400;500;700&family=Dela+Gothic+One&family=Shippori+Mincho+B1:wght@800&family=M+PLUS+Rounded+1c:wght@900&display=swap">
 <style>
 /* レイアウト：左にメニュー、右に作業面。スマホではメニューが上の横並びになる */
+:root { --sat: env(safe-area-inset-top, 0px); }
+/* Claude アプリの中（iframe）では、画面上の安全な位置（safe-area）がアプリ自身のボタンの分ずれて届き、上の帯が下がって空白ができた（2026-11-13 真由美さん）。枠の中では 0 にする */
+html.in-frame { --sat: 0px; }
 :root {
   /* フィルモとYOROZUの水彩に合わせる：あたたかい紙・墨色の文字・フィルモのオレンジ・タキシードの虹色は差し色だけ */
   --bg: #fffaf2;
@@ -235,7 +239,7 @@ mark { background: var(--price-bg); color: var(--price-ink); border-radius: 3px;
 .an-pause small { font-weight: 500; } .an-pause .btn { text-shadow: none; }
 #vedModal { position: fixed; inset: 0; z-index: 50; }
 .ved-back { position: absolute; inset: 0; background: rgba(20, 24, 32, .55); }
-.ved { position: absolute; inset: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px)); background: var(--surface); border-radius: 14px; display: flex; gap: 16px; padding: 16px; overflow: auto; }
+.ved { position: absolute; inset: max(16px, var(--sat)) max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px)); background: var(--surface); border-radius: 14px; display: flex; gap: 16px; padding: 16px; overflow: auto; }
 .ved-stagewrap { flex: none; height: 100%; display: flex; align-items: flex-start; }
 .ved-box { position: relative; height: min(100%, 84vh); aspect-ratio: 9 / 16; border-radius: 10px; overflow: hidden; background: #FFFEFA; outline: 1px solid var(--line); }
 .ved-side { flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: 12px; }
@@ -247,7 +251,7 @@ mark { background: var(--price-bg); color: var(--price-ink); border-radius: 3px;
 .ved-stage [data-role] { cursor: pointer; } .ved-stage [data-role]:hover { outline: 4px dashed rgba(30, 106, 134, .5); outline-offset: 8px; }
 .ved-stage .ved-sel { outline: 6px solid #1e6a86 !important; outline-offset: 8px; }
 .ved-stage { touch-action: none; }
-.ved-m { inset: 0; border-radius: 0; flex-direction: column; gap: 6px; padding: max(8px, env(safe-area-inset-top, 0px)) 10px max(8px, env(safe-area-inset-bottom, 0px)); overflow: hidden; }
+.ved-m { inset: 0; border-radius: 0; flex-direction: column; gap: 6px; padding: max(8px, var(--sat)) 10px max(8px, env(safe-area-inset-bottom, 0px)); overflow: hidden; }
 .vm-top { display: flex; align-items: center; gap: 6px; flex: none; }
 .vm-scenes { flex: 1; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
 .vm-scenes button { flex: none; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 10px; font-size: 13px; }
@@ -310,7 +314,22 @@ nav button[aria-current="page"] { background: var(--accent); color: #fff; box-sh
 .kcard label { display: flex; flex-direction: column; gap: 4px; }
 .mat-panel { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .mat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; }
-.mat-th { width: 100%; height: auto; aspect-ratio: 3 / 4; }
+.mat-th { width: 100%; height: auto; aspect-ratio: 3 / 4; position: relative; }
+#easyMedia .cast-th { overflow: hidden; position: relative; } #easyMedia .cast-th img, #easyMedia .cast-th video { width: 100%; height: 100%; object-fit: cover; display: block; }
+#easyMedia .easy-slots { display: flex; gap: 10px; flex-wrap: wrap; } #easyMedia .easy-slot { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+#easyMedia .easy-slot .cast-th { width: 84px; height: 112px; display: grid; place-items: center; }
+.pick-x { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; background: #c0392b; color: #fff; display: grid; place-items: center; font-size: 16px; }
+.pick-del { outline: 2px dashed #c0392b; outline-offset: -2px; }
+.btn.pick-add-btn { display: flex; justify-content: center; text-align: center; white-space: normal; cursor: pointer; width: 100%; box-sizing: border-box; }
+.anim-slot { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.anim-slot[aria-pressed="true"] .cast-th { outline: 3px solid var(--accent); }
+.cast-tag { position: absolute; left: 4px; bottom: 4px; background: var(--accent); color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 999px; }
+#easyAnim .cast-th { overflow: hidden; position: relative; } #easyAnim .cast-th img { width: 100%; height: 100%; object-fit: contain; }
+#easyAnim .easy-slots { display: flex; gap: 10px; flex-wrap: wrap; } #easyAnim .easy-slot { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+#easyAnim .easy-slots { gap: 8px; } #easyAnim .easy-slot .cast-th { width: 60px; height: 80px; display: grid; place-items: center; font-size: 11px; }
+.mpick { position: relative; touch-action: manipulation; -webkit-tap-highlight-color: transparent; } .mpick[disabled] { opacity: .35; cursor: not-allowed; }
+.mpick-n { position: absolute; top: 4px; left: 4px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+.mpick-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 12px; background: var(--price-bg, #fff4e5); }
 .mat-th[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .mat-add { cursor: pointer; text-align: center; line-height: 1.3; color: var(--accent); font-weight: 700; border-style: dashed; }
 .mat-used-row { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0; }
@@ -349,6 +368,8 @@ nav button[aria-current="page"] { background: var(--accent); color: #fff; box-sh
 .card:disabled { opacity: .45; cursor: not-allowed; }
 .big-btn { font-size: 18px; padding: 14px 28px; align-self: stretch; text-align: center; }
 .easy-side { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 10px; }
+.cap-edit { width: 100%; border: 2px solid var(--line); font: inherit; font-size: 15px; line-height: 1.7; color: var(--ink); resize: vertical; max-height: none; min-height: 220px; }
+.cap-edit:focus { border-color: var(--accent); outline: none; }
 .cap-box { white-space: pre-wrap; background: var(--sunken); border-radius: 14px; padding: 12px 14px; font-size: 14px; max-height: 260px; overflow: auto; }
 @media (max-width: 900px) { .easy { grid-template-columns: minmax(0, 1fr); } .easy-side { position: static; } }
 .tune { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--surface); }
@@ -366,6 +387,7 @@ nav button[aria-current="page"] { background: var(--accent); color: #fff; box-sh
 @keyframes anPan { from { transform: translateX(40px); } to { transform: translateX(-40px); } }
 .an-wash { position: absolute; inset: 0; } .an-wash i { position: absolute; border-radius: 50%; opacity: .38; filter: blur(90px); }
 .an-head { margin: 0; font: 800 96px/1.35 "Shippori Mincho B1", serif; letter-spacing: .06em; color: #333; display: flex; flex-direction: column; align-items: center; }
+.an-stage h1.an-head, .an-stage h2.an-head { margin: 0; font-size: 96px; display: flex; gap: 0; }   /* 絵コンテはパネルの中にあるので、パネルの見出しの決まり（.step h2 など）に負けないように */
 .an-badge { width: 200px; height: 200px; display: grid; place-items: center; background: #3E9B6B; color: #fff; font: 800 64px/1 "Shippori Mincho B1", serif; border-radius: 52% 48% 50% 50% / 48% 52% 48% 52%; }
 .an-logo { font: 900 42px/1 "M PLUS Rounded 1c", sans-serif; letter-spacing: .14em; background: linear-gradient(90deg, #F6B91E, #F39A1B, #9CC63B, #34AFA6, #2F80C9); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .an-count { font: 800 56px/1 "Shippori Mincho B1", serif; color: #E07B00; letter-spacing: .12em; } .an-count span { font-size: 42px; color: #999; }
@@ -377,6 +399,26 @@ nav button[aria-current="page"] { background: var(--accent); color: #fff; box-sh
 @keyframes anMark { from { transform: scaleX(0); } }
 .an-detail { font: 700 var(--an-body, 56px)/1.6 "Zen Maru Gothic", sans-serif; color: #555; padding-top: 48px; border-top: 2px dotted #ddd; width: 100%; }
 .an-chara { position: absolute; z-index: 2; }   /* キャラクターは文字の前（重なったときの順番は、画面を見ながら直すで変えられる） */
+/* 場面の型（lineLook）。大きさは文字の大きさ（em）についてくるので、画面を見ながら直すの「大きさ」も効く */
+.an-look-num, .an-look-list, .an-look-big { gap: 12px; } .an-stage h2.an-look-list { width: 100%; }
+.an-num { display: block; font-size: 3em; line-height: 1.05; color: var(--an-accent, #E07B00); letter-spacing: 0; } .an-num small { font-size: .38em; margin-left: .08em; }
+.an-num-sub { display: flex; flex-direction: column; align-items: center; font-size: .62em; line-height: 1.5; }
+.an-list-head { font-size: .72em; margin-bottom: 24px; }
+.an-list { display: flex; flex-direction: column; gap: 24px; align-items: stretch; width: 100%; }
+.an-li { display: flex; align-items: center; gap: 24px; text-align: left; font-size: .7em; line-height: 1.35; background: rgba(255, 255, 255, .88); border-radius: 999px; padding: 24px 48px 24px 24px; box-shadow: 0 12px 36px rgba(70, 60, 20, .10); }
+.an-li i { flex: none; width: 1.4em; height: 1.4em; border-radius: 50%; background: var(--an-accent, #E07B00); color: #fff; display: grid; place-items: center; font-style: normal; font-size: .9em; }
+.an-slide { animation: anSlideIn .55s cubic-bezier(.2, .9, .3, 1) both; } @keyframes anSlideIn { from { opacity: 0; transform: translateX(-120px); } }
+.an-big { position: relative; display: block; font-size: 1.5em; line-height: 1.3; } .an-big > span { position: relative; } .an-big .an-mark { bottom: 16px; height: 48px; }
+.an-zoomin { animation: anZoomIn .7s cubic-bezier(.2, .9, .3, 1) both; } @keyframes anZoomIn { from { opacity: 0; transform: scale(1.6); filter: blur(8px); } }
+.an-look-ribbon { position: relative; } .an-look-ribbon > span:not(.an-ribbon) { position: relative; }
+.an-ribbon { position: absolute; left: -200px; right: -200px; top: 50%; height: 120%; transform: translateY(-50%) rotate(-4deg); background: var(--an-sub, #EEDB5A); opacity: .5; animation: anRib .6s cubic-bezier(.2, .9, .3, 1) both; transform-origin: left center; }
+@keyframes anRib { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.an-t-slide { animation: anTSlide .5s cubic-bezier(.2, .9, .3, 1) both; } @keyframes anTSlide { from { opacity: 0; transform: translateX(160px); } to { opacity: 1; transform: none; } }
+.an-t-zoom { animation: anTZoom .5s ease-out both; } @keyframes anTZoom { from { opacity: 0; transform: scale(1.15); } to { opacity: 1; transform: none; } }
+.an-t-wipe { animation: anTWipe .55s cubic-bezier(.6, 0, .3, 1) both; } @keyframes anTWipe { from { opacity: 1; clip-path: circle(0% at 50% 50%); } to { opacity: 1; clip-path: circle(80% at 50% 50%); } }
+.snd-easy { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.an-chara.an-line { z-index: 0; bottom: 330px; height: calc(340px * var(--an-chara, 1)); }   /* 文字だけの場面の本文の絵：文字の後ろ、下のほうに */
+.an-line-r { right: 40px; } .an-line-l { left: 40px; }
 .an-chara, .an-perch { mix-blend-mode: multiply; }   /* 白い背景の絵でも、背景になじむ */
 .ba-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .ba { display: flex; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--surface); min-width: 0; }
@@ -492,6 +534,28 @@ tr.click:hover td { background: var(--sunken); }
 .draft-scenes { display: flex; flex-direction: column; gap: 10px; }
 .draft-scene { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; background: var(--surface); }
 .draft-head { display: flex; justify-content: space-between; align-items: center; }
+/* 絵コンテ：場面ごとに、動画になったときの止まった画面（文字が全部出たところ）。押すと画面を見ながら直す */
+.draft-scene.sb { flex-direction: row; align-items: flex-start; gap: 12px; }
+.sb-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.sb-frame { flex: none; width: 135px; padding: 0; border: 0; background: none; cursor: pointer; display: flex; flex-direction: column; gap: 4px; align-items: center; font: inherit; color: var(--muted, #6b6359); }
+.sb-box { position: relative; width: 135px; height: 240px; border-radius: 10px; overflow: hidden; background: #FFFEFA; outline: 1px solid var(--line); box-shadow: 0 2px 8px rgba(60,40,20,.12); }
+.sb-box .an-stage { transform: scale(.125); pointer-events: none; }
+.sb-frame:hover .sb-box, .sb-frame:focus-visible .sb-box { outline: 3px solid var(--accent); }
+#uiEditBar { position: fixed; left: 50%; bottom: 10px; flex-wrap: wrap; justify-content: center; transform: translateX(-50%); z-index: 9000; display: flex; gap: 10px; align-items: center; padding: 8px 10px 8px 16px; border-radius: 999px; background: #1e6a86; color: #fff; font-weight: 700; font-size: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.25); width: max-content; max-width: calc(100vw - 24px); }
+body.ui-pass :is(h1, h2, h3, p, small, b, span, button, label, summary, li, a, strong):hover { outline: none !important; cursor: auto !important; }
+body.ui-editing { padding-bottom: 72px; } body.ui-editing #vedModal { bottom: 64px !important; height: auto !important; }
+.ui-seg { display: inline-flex; background: rgba(255,255,255,.18); border-radius: 999px; padding: 2px; } .ui-seg button { border: 0; background: none; color: #fff; font: inherit; font-size: 13px; font-weight: 700; padding: 5px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+.ui-seg button[aria-pressed="true"] { background: #fff; color: #1e6a86; }
+@media (max-width: 560px) { #uiEditBar { flex-wrap: nowrap; padding: 6px 8px; gap: 6px; } #uiEditBar > span:first-child { display: none; } #uiEditBar .btn.small { padding: 6px 12px; } }
+body.ui-editing :is(h1, h2, h3, p, small, b, span, button, label, summary, li, a, strong):not(#uiEditBar *, #uiEditBox *, .an-stage *):hover { outline: 2px dashed #1e6a86; outline-offset: 2px; cursor: text; }
+#upAlert { position: fixed; inset: 0; z-index: 9002; background: rgba(40, 30, 20, .35); display: grid; place-items: center; padding: 16px; }
+#uiEditBox { position: fixed; inset: 0; z-index: 9001; background: rgba(40, 30, 20, .35); display: grid; place-items: center; padding: 16px; }
+.ui-edit-card { width: min(520px, 100%); background: var(--surface); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+.ui-edit-card textarea { width: 100%; border: 2px solid var(--line); border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 16px; background: var(--surface); color: var(--ink); }
+.sb-flash { outline: 4px solid var(--accent) !important; box-shadow: 0 0 0 8px rgba(224, 123, 0, .25) !important; transition: box-shadow .3s; }
+.sb-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; width: 100%; margin-top: 2px; padding: 8px 6px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 700; font-size: 14px; box-shadow: 0 2px 0 rgba(120, 50, 10, .35); }
+.sb-frame:hover .sb-btn, .sb-frame:focus-visible .sb-btn { filter: brightness(1.08); }
+@media (max-width: 520px) { .draft-scene.sb { flex-direction: column; align-items: stretch; } .sb-frame { align-self: center; width: 180px; } .sb-box { width: 180px; height: 320px; } .sb-box .an-stage { transform: scale(.16667); } }
 .draft-scene label, #draftPanel > label { display: flex; flex-direction: column; gap: 4px; }
 .draft-scene textarea, #draftCap { width: 100%; border: 2px solid var(--line); border-radius: 10px; padding: 6px 10px; font: inherit; font-size: 16px; background: var(--surface); color: var(--ink); resize: vertical; }
 .draft-scene textarea:focus, #draftCap:focus { border-color: var(--accent); outline: none; }
@@ -544,8 +608,8 @@ tr.click:hover td { background: var(--sunken); }
 }
 @media (max-width: 760px) {
   .app { grid-template-columns: minmax(0, 1fr); }
-  .side { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; height: auto; flex-direction: column; gap: 8px; padding-block: 10px 6px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); border-right: 0; border-bottom: 1px solid var(--line); }
-  body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+  .side { position: sticky; top: var(--sat); z-index: 5; height: auto; flex-direction: column; gap: 8px; padding-block: 10px 6px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); border-right: 0; border-bottom: 1px solid var(--line); }
+  body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--sat); z-index: 10; background: var(--surface); }
   .topline { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .brand, .shop { padding-inline: 0; }
   .brand b { font-size: 17px; }
@@ -584,6 +648,8 @@ tr.click:hover td { background: var(--sunken); }
 </div>
 
 <script>
+try { if (window.self !== window.top) document.documentElement.classList.add("in-frame"); } catch (e) { document.documentElement.classList.add("in-frame"); }
+
 const ICONS = {
   info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
   plan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
@@ -655,7 +721,7 @@ const SHOPS = {
     faqs: [{"question": "予約はできますか？", "answer": "食パンは前日までにお電話でご予約いただけます。"}],
     hashtags: ["#明石パン"], cta: "", pausedKeywords: {},
   },
-};
+  };
 
 /* ---- 2026-10-25 の試し書き（scripts/try_four.py yorozu test_bakery の結果そのまま） ---- */
 const POSTS = [
@@ -772,6 +838,8 @@ function guideHtml(theme, postId) {
 }
 
 const THEMES = [["faq", "よくある質問"], ["philosophy", "想い・理念"], ["service_intro", "サービス紹介"], ["monitor", "モニター募集"], ["customer_voice", "お客様の声"], ["strength", "選ばれる理由"], ["free", "自由に作る"]];
+/* 選べるテーマ（2026-11-21 真由美さん：モニター募集は基本にいらない → 選ぶ所から消す。前に作ったモニター募集の動画は名前だけ THEMES で出す） */
+const THEME_PICK = THEMES.filter(([k]) => k !== "monitor");
 const THEME_BLOCK = { customer_voice: "「実績・お客様の声」が空なので作れません", strength: "試作ではまだ作っていません" };
 /* チャットの質問 → カルテの項目 */
 const TOPIC_ITEM = { strength: "強み", voice: "実績・お客様の声" };
@@ -827,25 +895,35 @@ const working = new Set();   // カルテに入れている途中のチャット
   try {
     db = await window.claude?.use?.("db");
   } catch (e) { db = null; }
+  // 画面の文字を直すは真由美さんだけ。このページは真由美さんだけが開ける（非公開）ので、お試し版（__demoLog がある）以外では出す。
+  //（2026-11-08 持ち主かどうかの確かめ（isOwner）で消えてしまったので、それだけには頼らない。本番は管理者だけにする）
+  uiOwner = !window.__demoLog; renderSnap();
   if (!db) { dbState = "off"; render(); return; }
   dbState = "on";
-  db.collection("feedback").orderBy("at", "asc").onSnapshot(s => { feedback = s.docs.map(d => ({ id: d.id, ...d.data() })); renderSnap(); }, () => { dbState = "off"; renderSnap(); });
-  db.collection("chat").orderBy("at", "asc").onSnapshot(s => { chats = s.docs.map(d => ({ id: d.id, ...d.data() })); renderSnap(); }, () => {});
-  db.collection("shops").orderBy("created", "asc").onSnapshot(s => { dbShops = s.docs.map(d => ({ id: d.id, ...d.data() })); renderShopSel(); renderSnap(); }, () => {});
-  db.collection("anim_tuning").onSnapshot(s => { const d = s.docs.find(x => x.id === "app"); tuneDoc = d ? d.data() : null; renderSnap(); }, () => {});
-  db.collection("brand_assets").onSnapshot(s => { brandAssets = s.docs.map(d => ({ id: d.id, ...d.data() })); renderSnap(); }, () => {});
-  db.collection("post_styles").onSnapshot(s => { postStyles = s.docs.map(d => ({ id: d.id, ...d.data() })); renderSnap(); }, () => {});
-  db.collection("drafts").onSnapshot(s => { drafts = s.docs.map(d => ({ id: d.id, ...d.data() })); renderSnap(); }, () => {});
-  db.collection("schedule").onSnapshot(s => { schedules = s.docs.map(d => ({ id: d.id, ...d.data() })); renderSnap(); }, () => {});
-  db.collection("main_assets").onSnapshot(s => { mainAssets = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); renderSnap(); }, () => {});
-  db.collection("reload_requests").onSnapshot(s => { reloads = s.docs.map(d => ({ id: d.id, ...d.data() })); renderSnap(); }, () => {});
-  db.collection("post_hidden").onSnapshot(s => { hiddenPosts = s.docs.map(d => ({ id: d.id, ...d.data() })); renderSnap(); }, () => {});
-  db.collection("media").onSnapshot(s => { media = s.docs.map(d => ({ id: d.id, ...d.data() })); renderSnap(); }, () => {});
+  // db から届く中身は読み取り専用（凍っている）ので、直して使う分は作り直す（2026-11-08 構成の文字が保存されなかった原因：凍った中身に書いても何も変わらない）
+  const dd = d => JSON.parse(JSON.stringify(d.data()));
+  db.collection("feedback").orderBy("at", "asc").onSnapshot(s => { feedback = s.docs.map(d => ({ id: d.id, ...dd(d) })); renderSnap(); }, () => { dbState = "off"; renderSnap(); });
+  db.collection("chat").orderBy("at", "asc").onSnapshot(s => { chats = s.docs.map(d => ({ id: d.id, ...dd(d) })); renderSnap(); }, () => {});
+  db.collection("shops").orderBy("created", "asc").onSnapshot(s => { dbShops = s.docs.map(d => ({ id: d.id, ...dd(d) })); renderShopSel(); renderSnap(); }, () => {});
+  db.collection("anim_tuning").onSnapshot(s => { const d = s.docs.find(x => x.id === "app"); tuneDoc = d ? dd(d) : null; renderSnap(); }, () => {});
+  db.collection("brand_assets").onSnapshot(s => { brandAssets = s.docs.map(d => ({ id: d.id, ...dd(d) })); pickSnap(); }, () => {});
+  db.collection("post_styles").onSnapshot(s => { postStyles = s.docs.map(d => ({ id: d.id, ...dd(d) })); renderSnap(); }, () => {});
+  db.collection("ui_text").onSnapshot(s => { uiText = s.docs.map(d => ({ id: d.id, ...dd(d) })); uiRebuild(); renderSnap(); }, () => {});
+  db.collection("shop_themes").onSnapshot(s => { shopThemes = Object.fromEntries(s.docs.map(d => [d.id, dd(d)])); renderSnap(); }, () => {});
+  db.collection("pre_media").onSnapshot(s => { preMedia = Object.fromEntries(s.docs.map(d => [d.id, dd(d).items || []])); preCast = Object.fromEntries(s.docs.map(d => [d.id, dd(d).cast || {}])); pickSnap(); }, () => {});
+  db.collection("drafts").onSnapshot(s => { drafts = s.docs.map(d => ({ id: d.id, ...dd(d) })); renderSnap(); }, () => {});
+  db.collection("schedule").onSnapshot(s => { schedules = s.docs.map(d => ({ id: d.id, ...dd(d) })); renderSnap(); }, () => {});
+  db.collection("main_assets").onSnapshot(s => { mainAssets = Object.fromEntries(s.docs.map(d => [d.id, dd(d)])); renderSnap(); }, () => {});
+  db.collection("reload_requests").onSnapshot(s => { reloads = s.docs.map(d => ({ id: d.id, ...dd(d) })); renderSnap(); }, () => {});
+  db.collection("post_hidden").onSnapshot(s => { hiddenPosts = s.docs.map(d => ({ id: d.id, ...dd(d) })); renderSnap(); }, () => {});
+  db.collection("media").onSnapshot(s => { media = s.docs.map(d => ({ id: d.id, ...dd(d) })); pickSnap(); }, () => {});
   try { assets = await window.claude.use("assets"); } catch (e) { assets = null; }
-  db.collection("posts").orderBy("at", "asc").onSnapshot(s => { postsLoaded = true; dbPosts = s.docs.map(d => ({ ...d.data(), id: "g-" + d.id, video: "", roz: "" })); renderSnap(); }, () => {});
-  db.collection("karte_edits").onSnapshot(s => { kedits = s.docs.map(d => ({ id: d.id, ...d.data() })); renderSnap(); }, () => {});
-  db.collection("post_edits").onSnapshot(s => { pedits = s.docs.map(d => ({ id: d.id, ...d.data() })); renderSnap(); }, () => {});
-  db.collection("karte_updates").orderBy("at", "asc").onSnapshot(s => { kupdates = s.docs.map(d => ({ id: d.id, ...d.data() })); renderSnap(); }, () => {});
+  // 上げる前に大きさを確かめる（2026-11-13 真由美さん：大きすぎるときは、そうと伝える）。20MB は試作ページの置き場所の決まり
+  if (assets) { const raw = assets; assets = { ...raw, upload: async f => { if (f && f.size > UP_MAX) throw { code: "too_large", name: f.name || "", mb: Math.round(f.size / 1048576) }; return raw.upload(f); } }; }
+  db.collection("posts").orderBy("at", "asc").onSnapshot(s => { postsLoaded = true; dbPosts = s.docs.map(d => ({ ...dd(d), id: "g-" + d.id, video: "", roz: "" })); renderSnap(); }, () => {});
+  db.collection("karte_edits").onSnapshot(s => { kedits = s.docs.map(d => ({ id: d.id, ...dd(d) })); renderSnap(); }, () => {});
+  db.collection("post_edits").onSnapshot(s => { pedits = s.docs.map(d => ({ id: d.id, ...dd(d) })); renderSnap(); }, () => {});
+  db.collection("karte_updates").orderBy("at", "asc").onSnapshot(s => { kupdates = s.docs.map(d => ({ id: d.id, ...dd(d) })); renderSnap(); }, () => {});
   try { sample = await window.claude.use("sample"); } catch (e) { sample = null; }
   render();
 })();
@@ -861,7 +939,12 @@ document.addEventListener("click", e => {
   if (nb) { state.view = nb.dataset.view; state.editing = ""; saveUi(); render(); window.scrollTo(0, 0); return; }
   const open = e.target.closest("[data-open]");
   if (open) { state.curAsk = ""; state.post = open.dataset.open; state.makeTheme = (shopPosts().find(p => p.id === state.post) || {}).theme || state.makeTheme; state.view = "make"; saveUi(); render(); window.scrollTo(0, 0); return; }
+  const ot = e.target.closest("[data-own-theme]");
+  if (ot) { const it = ((shopThemes[state.shop] || {}).items || [])[Number(ot.dataset.ownTheme)]; if (!it) return;
+    state.makeTheme = "free"; state.genTitle = it.title; const ps = shopPosts().filter(p => p.theme === "free" && p.title === "自由に作る：" + it.title);
+    state.post = ps.length ? ps[ps.length - 1].id : ""; state.editing = ""; state.genStatus = ""; saveUi(); render(); return; }
   const th = e.target.closest("[data-theme-pick]");
+  if (th && th.dataset.themePick === "free" && ownPicked(state.shop)) state.genTitle = "";   // 「自由に作る」を押したら、自分でタイトルを入れる
   if (th) { state.makeTheme = th.dataset.themePick; const ps = shopPosts().filter(p => p.theme === state.makeTheme); state.post = ps.length ? ps[ps.length - 1].id : ""; state.editing = ""; state.genStatus = ""; saveUi(); render(); return; }
   const g = e.target.closest("[data-guide]");
   if (g) { state.guide = g.dataset.guide; render(true); return; }
@@ -871,7 +954,7 @@ document.addEventListener("click", e => {
 function renderShopSel() {
   const sel = $("#shopSel");
   sel.innerHTML = `<option value="yorozu">YOROZU（萬）</option><option value="bakery">こむぎと日々（試験用・架空）</option>`
-    + dbShops.map(d => `<option value="db:${d.id}">${esc(d.business_name || "新しいお店（聞き取り中）")}</option>`).join("")
+        + dbShops.map(d => `<option value="db:${d.id}">${esc(d.business_name || "新しいお店（聞き取り中）")}</option>`).join("")
     + (dbState === "on" ? `<option value="new">＋ 新しいお店を始める</option>` : "");
   sel.value = state.shop;
 }
@@ -1164,17 +1247,28 @@ function fixBox(p) {
 let drafts = [];
 const draftOf = theme => drafts.find(d => d.id === `${state.shop}__${theme}`);
 const PART_LABEL = ["見出し", "補足", "くわしく"];
+/* 構成を動画と同じ作りで見せるための仮の1本（id は draft:…）。プレビュー・絵コンテ・画面を見ながら直すで使う */
+const draftPost = d => d && { ...d.post, id: "draft:" + d.id, edited: true, durations: d.post.durations || {}, cast: preCast[d.id] || {} };
+const findPost = id => String(id || "").startsWith("draft:") ? draftPost(drafts.find(x => x.id === id.slice(6))) : shopPosts().find(x => x.id === id);
+function sbFrameHtml(d, i) {   // 絵コンテの1コマ（止まった画面）
+  const p = draftPost(d), T = TUNE(), sub = karteNow(state.shop).subColor;
+  const secs = animMarkup(p, karteNow(state.shop).name, state.shop === "yorozu").html.split(/(?=<section )/);
+  return `<div class="an-stage an-static" style="--an-bg:${T.bg / 100};--an-head:${T.head}px;--an-body:${T.body}px;--an-chara:${T.chara / 100}${sub ? `;--an-sub:${esc(sub)}` : ""}">${secs[i] || ""}</div>`;
+}
 function draftPanel(theme, canGen) {
   const d = draftOf(theme); if (!d) return "";
   const p = d.post, sc = p.scenes || [];
   return `<section class="panel step" id="draftPanel"><h2><span class="num">4</span>構成を確認・微調整</h2>
-    <p class="step-help">動画の場面ごとの文字と、投稿文の下書きです。変なところは打ち直してください（打った分はそのまま残ります）。</p>
+    <p class="step-help">動画の絵コンテ（場面ごとの止まった画面）と、投稿文の下書きです。文字は横の欄で打ち直せます（打つと絵もすぐ変わります）。
+      絵の下の「🔍 拡大して修正」を押すと大きく開いて、文字の大きさ・位置・場面の長さを画面を見ながら直せます。動きは「▶ 構成のまま見てみる」で確かめてください。</p>
+    <p class="small muted" style="margin:0">文字の大きさ・位置は、これから作る動画の基本にもなります（毎回直さなくてよくなります）。ここで直すのにお金はかかりません（かかるのは「構成を作り直す」ときだけ）。</p>
     <div class="draft-scenes">${sc.map((x, i) => { const parts = x.split("→"), kind = i === 0 ? "タイトル" : i === sc.length - 1 ? "締め" : `場面${i + 1}`;
-      return `<div class="draft-scene"><div class="draft-head"><b>${kind}</b><span class="row-btns">
+      return `<div class="draft-scene sb"><button class="sb-frame" type="button" data-sb-open="${i}" aria-label="${kind}を拡大して修正"><div class="sb-box" id="sbBox${i}">${sbFrameHtml(d, i)}</div><span class="sb-btn">🔍 拡大して修正</span></button>
+        <div class="sb-fields"><div class="draft-head"><b>${kind}</b><span class="row-btns">
           <button class="linkish" type="button" data-dmove="${i}:-1" ${i === 0 ? "disabled" : ""} aria-label="上へ">↑</button><button class="linkish" type="button" data-dmove="${i}:1" ${i === sc.length - 1 ? "disabled" : ""} aria-label="下へ">↓</button>
           <button class="linkish" type="button" data-ddel="${i}" ${sc.length <= 2 ? "disabled" : ""}>消す</button></span></div>
         ${parts.map((t, j) => `<label class="small">${PART_LABEL[j] || "くわしく"}<textarea rows="${j ? 2 : 1}" data-dpart="${i}:${j}" placeholder="ここに書いてください">${/^（ここに[^）]*）$/.test(t.trim()) ? "" : esc(t.trim())}</textarea></label>`).join("")}
-        ${parts.length < 3 ? `<button class="linkish" type="button" data-dpart-add="${i}">＋ ${PART_LABEL[parts.length]}を足す</button>` : ""}</div>`; }).join("")}
+        ${parts.length < 3 ? `<button class="linkish" type="button" data-dpart-add="${i}">＋ ${PART_LABEL[parts.length]}を足す</button>` : ""}</div></div>`; }).join("")}
       <button class="btn ghost small" type="button" data-dscene-add="1">＋ 場面を足す（締めの前に入ります）</button></div>
     <label class="small"><b>投稿文</b>（インスタで動画の下に出る説明）<textarea id="draftCap" rows="10">${esc(p.caption || "")}</textarea></label>
     ${p.prices && p.prices.length ? '<p class="small" style="margin:0;color:var(--price-ink)">料金の数字はサービス情報から入れています。料金を変えるときは、サービス情報の料金表で直してください。</p>' : ""}
@@ -1187,22 +1281,39 @@ function draftPanel(theme, canGen) {
   </section>`;
 }
 async function saveDraft(d) { if (!db) return; await db.collection("drafts").doc(d.id).set({ shop: d.shop, theme: d.theme, post: d.post, at: new Date().toISOString() }); }
+let draftSaveT = null;
+const dpartApply = (d, t) => { const [i, j] = t.dataset.dpart.split(":").map(Number), parts = d.post.scenes[i].split("→");
+  parts[j] = t.value.replace(/→/g, "").trim(); d.post.scenes[i] = parts.filter((x, k) => x || k === 0).join("→"); return i; };
+document.addEventListener("input", e => {   // 打っている間も絵コンテを描き直す（保存は打ち終わってから）
+  const t = e.target, d = draftOf(state.makeTheme || "faq"); if (!d || !t.dataset || !t.dataset.dpart) return;
+  const i = dpartApply(d, t), box = $("#sbBox" + i); if (box) box.innerHTML = sbFrameHtml(d, i);
+  clearTimeout(draftSaveT); draftSaveT = setTimeout(() => { saveDraft(d); dlog("field-save", { field: t.dataset.dpart, value: t.value }); }, 700);   // 打っている間も少しずつ保存（画面が描き直されても消えないように）
+});
 document.addEventListener("change", async e => {   // 打ったら保存（画面を切り替えても残る）
   const t = e.target, d = draftOf(state.makeTheme || "faq"); if (!d) return;
-  if (t.dataset && t.dataset.dpart) { const [i, j] = t.dataset.dpart.split(":").map(Number), parts = d.post.scenes[i].split("→");
-    parts[j] = t.value.replace(/→/g, "").trim(); d.post.scenes[i] = parts.filter((x, k) => x || k === 0).join("→"); await saveDraft(d); return; }
+  if (t.dataset && t.dataset.dpart) { dpartApply(d, t); await saveDraft(d); return; }
   if (t.id === "draftCap") { d.post.caption = t.value; await saveDraft(d); }
 });
 document.addEventListener("click", async e => {
   const d = draftOf(state.makeTheme || "faq"); if (!d) return; const t = e.target, sc = d.post.scenes;
-  const mv = t.closest("[data-dmove]"); if (mv) { const [i, k] = mv.dataset.dmove.split(":").map(Number); [sc[i], sc[i + k]] = [sc[i + k], sc[i]]; await saveDraft(d); render(true); return; }
-  const dl = t.closest("[data-ddel]"); if (dl) { sc.splice(Number(dl.dataset.ddel), 1); await saveDraft(d); render(true); return; }
+  const sb = t.closest("[data-sb-open]"); if (sb) { openVed(draftPost(d)); ved.scene = Number(sb.dataset.sbOpen); drawVed(); return; }
+  const mv = t.closest("[data-dmove]"); if (mv) { const [i, k] = mv.dataset.dmove.split(":").map(Number); [sc[i], sc[i + k]] = [sc[i + k], sc[i]];
+    const du = d.post.durations || {}, a = du[i], b = du[i + k]; delete du[i]; delete du[i + k]; if (b != null) du[i] = b; if (a != null) du[i + k] = a; await saveDraft(d); render(true); return; }
+  const dl = t.closest("[data-ddel]"); if (dl) { sc.splice(Number(dl.dataset.ddel), 1); d.post.durations = {}; await saveDraft(d); render(true); return; }
   const pa = t.closest("[data-dpart-add]"); if (pa) { const i = Number(pa.dataset.dpartAdd); sc[i] = sc[i] + "→（ここに書く）"; await saveDraft(d); render(true); return; }
-  if (t.closest("[data-dscene-add]")) { sc.splice(Math.max(1, sc.length - 1), 0, "（ここに見出し）"); await saveDraft(d); render(true); return; }
+  if (t.closest("[data-dscene-add]")) { sc.splice(Math.max(1, sc.length - 1), 0, "（ここに見出し）"); d.post.durations = {}; await saveDraft(d); render(true); return; }
   if (t.closest("[data-draft-drop]")) { await db.collection("drafts").doc(d.id).delete(); drafts = drafts.filter(x => x.id !== d.id); state.genStatus = ""; toast("✓ 構成を捨てました"); render(true); return; }
   if (t.closest("[data-draft-make]")) {
-    const post = { ...d.post, scenes: sc.map(x => x.replace(/（ここに[^）]*）/g, "").replace(/→+$/, "").trim()).filter(Boolean), at: new Date().toISOString() };
+    const post = { ...d.post, fromDraft: true, scenes: sc.map(x => x.replace(/（ここに[^）]*）/g, "").replace(/→+$/, "").trim()).filter(Boolean), at: new Date().toISOString() };
+    const durs = post.durations || {}; delete post.durations;
     const ref = await db.collection("posts").add(post);
+    const st0 = { ...(Object.keys(durs).length ? { durations: durs } : {}), ...(post.op && post.op !== "auto" ? { op: post.op } : {}), ...(post.music && post.music !== "auto" ? { music: post.music } : {}), ...(post.narr && post.narr !== "none" ? { narr: post.narr } : {}) };   // 絵コンテで決めた場面の秒数・②で選んだ OP・ED
+    const pm = preMedia[`${d.shop}__${d.theme}`] || [], pc = preCast[`${d.shop}__${d.theme}`] || {}, pf = GUIDE.formats.find(x => x.themes.includes(d.theme));
+    if (Object.keys(pc).length) st0.cast = pc;   // ②で選んでおいた絵（タイトル・本文・締め・背景）   // ②で選んでおいた写真・動画を、この動画の場面に入れる
+    if (pm.length && pf) { for (let i = 0; i < Math.min(pm.length, pf.shots.length); i++) await setSlot("g-" + ref.id, pf.id, i, pm[i]); st0.mode = "media";
+      }
+    if (pm.length || Object.keys(pc).length) { await db.collection("pre_media").doc(`${d.shop}__${d.theme}`).delete(); delete preMedia[`${d.shop}__${d.theme}`]; delete preCast[`${d.shop}__${d.theme}`]; }
+    if (Object.keys(st0).length) await db.collection("post_styles").doc("g-" + ref.id).set({ ...st0, at: post.at });
     await db.collection("drafts").doc(d.id).delete(); drafts = drafts.filter(x => x.id !== d.id);
     state.post = "g-" + ref.id; state.justMade = state.post; saveUi(); state.genStatus = "動画ができました。右で再生できます。";
     toast("✓ 動画を作成しました"); render(true); window.scrollTo(0, 0);
@@ -1254,7 +1365,8 @@ document.addEventListener("click", async e => {
 function viewEasy() {
   const s = shopData(state.shop), all = shopPosts(), K = karteStruct(state.shop);
   const theme = state.makeTheme || (all.find(x => x.id === state.post) || {}).theme || "faq";   // 選んだテーマ → 開いている動画のテーマ（2026-11-03 サービス紹介がよくある質問に戻った件）
-  const ofTheme = all.filter(x => x.theme === theme), raw = ofTheme.find(x => x.id === state.post) || ofTheme[ofTheme.length - 1];
+  const ownT = theme === "free" && ownPicked(state.shop) ? "自由に作る：" + state.genTitle : "";   // このお店ならではのテーマ：そのタイトルの動画だけ
+  const ofTheme = all.filter(x => x.theme === theme && (!ownT || x.title === ownT)), raw = ofTheme.find(x => x.id === state.post) || ofTheme[ofTheme.length - 1];
   if (raw && state.post !== raw.id && keepPost()) { state.post = raw.id; saveUi(); }   // 「こだわって直す」に行っても同じ1本
   let reason = ""; try { selectMaterials(K, theme, { faq: "all", title: state.genTitle || "", service: (K.services.find(x => x.active) || {}).id }); } catch (e) { reason = e.message; }
   const canGen = !reason && sample && dbState === "on" && !state.genBusy;
@@ -1266,26 +1378,22 @@ function viewEasy() {
   <div class="easy">
     <div class="easy-steps">
       <section class="panel step"><h2><span class="num">1</span>テーマを決める</h2><p class="step-help">どんな内容の動画にするかを選びます。</p>
-        <div class="cards">${THEMES.map(([k, l]) => { let why = ""; try { selectMaterials(K, k, { faq: "all", title: "（タイトル）", service: (K.services.find(x => x.active) || {}).id }); } catch (e) { why = e.message; }
+        <b>基本のテーマ</b>
+        <div class="cards">${THEME_PICK.map(([k, l]) => { let why = ""; try { selectMaterials(K, k, { faq: "all", title: "（タイトル）", service: (K.services.find(x => x.active) || {}).id }); } catch (e) { why = e.message; }
           const has = all.some(x => x.theme === k);
-          return `<button type="button" class="card" data-theme-pick="${k}" aria-pressed="${theme === k}" ${has || !why ? "" : "disabled"} title="${esc(why)}"><b>${l}</b><small>${esc(!has && why ? "サービス情報を足すと作れます" : THEME_DESC[k] || "")}</small></button>`; }).join("")}</div>
-        ${theme === "free" ? `<label class="small" style="display:flex;flex-direction:column;gap:4px"><b>タイトルを入れてね</b><input type="text" id="gen-title" value="${esc(state.genTitle || "")}" placeholder="例：年末年始のお知らせ／新しいメニューのご紹介" style="border:2px solid var(--accent);border-radius:999px;padding:10px 16px;font-size:16px"><small class="muted">このタイトルに沿って、お店の情報から合うものを選んで作ります。情報がないことは書きません。</small></label>` : ""}
+          return `<button type="button" class="card" data-theme-pick="${k}" aria-pressed="${theme === k && !(k === "free" && ownPicked(state.shop))}" ${has || !why ? "" : "disabled"} title="${esc(why)}"><b>${l}</b><small>${esc(!has && why ? "サービス情報を足すと作れます" : THEME_DESC[k] || "")}</small></button>`; }).join("")}</div>
+        ${ownThemesHtml(state.shop, theme)}
+        ${theme === "free" && !ownPicked(state.shop) ? `<label class="small" style="display:flex;flex-direction:column;gap:4px"><b>タイトルを入れてね</b><input type="text" id="gen-title" value="${esc(state.genTitle || "")}" placeholder="例：年末年始のお知らせ／新しいメニューのご紹介" style="border:2px solid var(--accent);border-radius:999px;padding:10px 16px;font-size:16px"><small class="muted">このタイトルに沿って、お店の情報から合うものを選んで作ります。情報がないことは書きません。</small></label>` : ""}
       </section>
       <section class="panel step" id="easyStep2"><h2><span class="num">2</span>素材を決める</h2><p class="step-help">動画に何を使うかを選びます。写真がなくても作れます。</p>
         <div class="cards">
           <button type="button" class="card" data-easy-anim="1" aria-pressed="${useAnim}"><b>アニメーションのみで作成</b><small>写真なしで、絵と文字が動く動画にします</small></button>
           <button type="button" class="card" data-easy-anim="0" aria-pressed="${!useAnim}"><b>写真・動画を選ぶ</b><small>スマホの写真・動画や、お店の絵・背景を使います</small></button>
         </div>
-        ${useAnim ? materialsPanel(p ? animPost(p) : null, "anim") : ""}
-        ${!useAnim && p && f && assets ? `<label class="btn ghost" style="cursor:pointer">写真・動画をまとめて選ぶ（${f.shots.length}枚まで）<input type="file" accept="image/*,video/*" multiple data-easy-upload="${f.id}" hidden></label>
-          <small class="muted" id="easyUp">上げた順に、動画の場面に入ります。何を撮ればいいかは「自分で作成」の撮り方ガイドにあります。上げた枚数：${mediaFor(p.id, f.id).length}／${f.shots.length}</small>
-          <div class="easy-slots">${f.shots.map((sh, i) => { const m = mediaFor(p.id, f.id).find(x => x.shot === i), d = slotDoc(p.id, f.id, i);
-            return `<div class="easy-slot"><div class="cast-th" title="${esc(sh.what)}">${m ? (m.kind === "video" ? `<video src="/_blob/${m.asset}" muted playsinline preload="metadata"></video>` : `<img src="/_blob/${m.asset}" alt="">`) : `<span>${i + 1}</span>`}</div>
-              ${libFor(p.id).length ? `<button class="linkish" type="button" data-lib-open="${f.id}:${i}">前の素材</button>` : ""}
-              ${d && (d.hist || []).length ? `<button class="linkish" type="button" data-slot-undo="${f.id}:${i}">戻す</button>` : ""}</div>`; }).join("")}</div>
-          ${state.libSlot && state.libSlot.startsWith(f.id + ":") ? libPicker(p.id, state.libSlot) : ""}` : ""}
-        ${!useAnim && !p ? '<small class="muted">先に③で文章を作ると、写真・動画を場面ごとに入れられるようになります。</small>' : ""}
-        ${!useAnim ? `<div id="easyMedia">${materialsPanel(p, "media")}</div>` : ""}
+        ${useAnim ? animPicker(theme, p) : ""}
+        ${!useAnim ? mediaPicker(theme, p, f) : ""}
+        ${preOpRow(theme)}
+        ${preSoundRow(theme)}
       </section>
       <section class="panel step"><h2><span class="num">3</span>構成を作成</h2><p class="step-help">フィルモが、お店の情報から動画の流れ（場面ごとの文字）と投稿文の下書きを作ります。確かめて直してから動画にします。</p>
         ${stale ? '<p class="small" style="margin:0;color:var(--price-ink)">サービス情報が新しくなっています。作り直すと、新しい情報で作ります。</p>' : ""}
@@ -1297,21 +1405,351 @@ function viewEasy() {
       ${draftPanel(theme, canGen)}
     </div>
     <aside class="easy-side">
-      ${p ? `<div class="phone">${useAnim ? animPanelEasy(p) : `<div class="small muted">写真・動画を上げたら、「自分で作成」でプレビューできます。</div>`}</div>
-        <section class="panel" style="display:flex;flex-direction:column;gap:8px"><h2 style="font-size:16px">投稿文</h2>${p.request ? `<small class="muted">頼んだこと：${esc(p.request)}</small>` : ""}<div class="cap-box" id="capBox">${esc(p.caption)}</div>
+      ${draftOf(theme) ? `<div class="phone">${animPanelEasy(draftPost(draftOf(theme)), "構成のまま見てみる")}</div>
+        <p class="small muted" style="margin:0">まだ下書きです。左の「動画を作成」を押すと、作成履歴に入ります。</p>`
+      : p ? `<div class="phone">${useAnim ? animPanelEasy(p) : `<div class="small muted">写真・動画を上げたら、「自分で作成」でプレビューできます。</div>`}</div>
+        <section class="panel" style="display:flex;flex-direction:column;gap:8px"><h2 style="font-size:16px">投稿文</h2>${p.request ? `<small class="muted">頼んだこと：${esc(p.request)}</small>` : ""}
+          <textarea class="cap-box cap-edit" id="capBox" data-cap-post="${esc(p.id)}" rows="12" aria-label="投稿文" ${dbState === "on" ? "" : "readonly"}>${esc(p.caption)}</textarea>
+          <small class="muted">投稿文はここで直接直せます。打ったら自動で保存されます。</small>
           <button class="btn ghost" type="button" data-copy-cap="1">投稿文をコピー</button>
-          <button class="btn ghost" type="button" data-make-mode="pro">自分で細かく直したいときは「自分で作成」へ</button></section>`
+        </section>`
         : `<div class="phone"><div class="novideo" style="display:grid;place-items:center;text-align:center;padding:16px"><div><img src="anim/filmo.webp" alt="" style="width:120px"><br>テーマを選んで<br>「作ってもらう」を押してね</div></div></div>`}
     </aside>
   </div>`;
 }
+/* AI自動作成の投稿文は、その場で直接直せる（2026-11-08 真由美さん：自分で作成と完全に分けて、できた動画の所で直したい）。打ったら少し待って自動保存（post_edits。動画の文字はそのまま） */
+let capSaveT = null;
+document.addEventListener("toggle", e => { if (e.target.dataset && e.target.dataset.easySound) state.easySoundOpen = e.target.open; }, true);   // 開いたまま描き直す
+document.addEventListener("input", e => {
+  const t = e.target; if (t.id !== "capBox" || !t.dataset.capPost || !db) return;
+  clearTimeout(capSaveT); capSaveT = setTimeout(async () => {
+    const id = t.dataset.capPost, raw = shopPosts().find(x => x.id === id); if (!raw) return;
+    const cur = postNow(raw);
+    try { await db.collection("post_edits").doc(id).set({ post: id, shop: state.shop, at: new Date().toISOString(), scenes: [...animPost(cur).scenes], caption: t.value, original_scenes: raw.scenes, original_caption: raw.caption });
+      toast("✓ 自動で保存しました"); } catch (err) { toast("保存できませんでした。もう一度打ってみてください"); }
+  }, 900);
+});
 /* かんたん画面のプレビュー：再生ボタンだけ（設定は「こだわって直す」に） */
-function animPanelEasy(p) {
+/* ②写真・動画を選ぶ（2026-11-11 真由美さん：1つ押すと「使い方を決める」が出る・まとめて選べない・この先どうすればいいかわからない）
+   押した順に①②③がついて、そのまま動画の場面1・2・3に入る。もう一度押すと外れる。一覧は上げた写真・動画だけ（キャラクターの絵はフィルモが自動で使う）。
+   動画がまだないとき・構成を作っている途中は「これから作る動画」に選んでおく（db の pre_media：お店×テーマ {items:[{asset,kind}]}）→「動画を作成」で入れる。
+   動画ができたあとは、その動画の場面に直接入れる（media）。 */
+let preMedia = {}, preCast = {};
+const preKey = theme => `${state.shop}__${theme}`;
+const pickTarget = (theme, p) => (!p || draftOf(theme)) ? "pre" : p.id;
+function pickedList(theme, p, f) {   // 場面ごとに {asset, kind} か null（長さ＝場面の数）
+  const n = f.shots.length, out = Array(n).fill(null);
+  if (pickTarget(theme, p) === "pre") (preMedia[preKey(theme)] || []).slice(0, n).forEach((m, i) => { out[i] = m && m.asset ? m : null; });
+  else mediaFor(p.id, f.id).forEach(m => { if (m.asset && m.shot < n) out[m.shot] = { asset: m.asset, kind: m.kind }; });
+  return out;
+}
+function photoItems(p) {   // アプリに上げた写真・動画すべて：素材一覧（brand_assets）＋ これまでの動画に入れたもの（media。動画がまだなくても出す）
+  const out = [], seen = new Set(), mine = brandAssets.filter(a => a.shop === state.shop && a.asset);
+  const gone = new Set(mine.filter(a => a.off).map(a => a.asset));   // 一覧から消したもの
+  for (const a of mine) { if (a.off || seen.has(a.asset)) continue; seen.add(a.asset); out.push({ asset: a.asset, kind: a.kind === "video" ? "video" : "image", src: "/_blob/" + a.asset, id: a.id }); }
+  for (const x of libFor()) if (!seen.has(x.asset) && !gone.has(x.asset)) { seen.add(x.asset); out.push({ asset: x.asset, kind: x.kind === "video" ? "video" : "image", src: "/_blob/" + x.asset }); }
+  // 並び順は固定（2026-11-13 真由美さん：押したものと違うものが選ばれる。選ぶたびに「最近使った順」で並びが動いていた）。
+  // はじめて見た順に番号をふって、そのまま。あとから上げたものだけ前に出す
+  for (const it of [...out].reverse()) if (!photoSeq.has(it.asset)) photoSeq.set(it.asset, photoSeqTop === null ? photoSeq.size : --photoSeqTop);
+  if (photoSeqTop === null) photoSeqTop = 0;
+  return out.sort((x, y) => photoSeq.get(x.asset) - photoSeq.get(y.asset));
+}
+const photoSeq = new Map(); let photoSeqTop = null;
+function mediaPicker(theme, p, f) {
+  if (!f) return "";
+  const n = f.shots.length, picked = pickedList(theme, p, f), items = photoItems(p), can = dbState === "on", pre = pickTarget(theme, p) === "pre";
+  const num = a => picked.findIndex(m => m && m.asset === a), del = !!state.pickDel;
+  return `<div class="mat-panel" id="easyMedia">
+    <div class="small"><b>動画に入れる写真・動画を、入れたい順に押してください（${n}枚まで）。</b><br>押した順に①②③の番号がつき、動画の場面1・2・3に入ります。もう一度押すと外れます。選ばなかった場面は、フィルモが絵と文字で作ります。</div>
+    ${can && assets && !del ? `<label class="btn pick-add-btn">📷 写真・動画を追加する<input type="file" accept="image/*,video/*" multiple data-pick-upload="${esc(theme)}" hidden></label>
+      <small class="muted" style="margin-top:-4px">スマホはカメラロール、パソコンはフォルダが開きます。何枚でもまとめて選べます（1つ20MBまで）。追加したものは下の一覧に入り、空いている場面に順に入ります。</small>` : ""}
+    <div class="row-btns" style="justify-content:space-between"><b class="small">${del ? "消したい写真・動画を押してください" : "アプリに上げた写真・動画"}</b>
+      ${items.length && can ? `<button class="btn ghost small" type="button" data-pick-delmode="1">${del ? "消すのを終わる" : "🗑 一覧から消す"}</button>` : ""}</div>
+    <div class="mat-grid">${items.map(it => { const k = num(it.asset);
+      return del ? `<button type="button" class="cast-th mat-th mpick pick-del" data-pick-del="${esc(it.asset)}" aria-label="一覧から消す">${thumbOf(it)}<b class="pick-x">×</b></button>`
+        : `<button type="button" class="cast-th mat-th mpick" data-pick-asset="${esc(it.asset)}" data-pick-kind="${it.kind}" aria-pressed="${k >= 0}" ${can ? "" : "disabled"}>${thumbOf(it)}${k >= 0 ? `<b class="mpick-n">${k + 1}</b>` : ""}</button>`; }).join("")}
+      ${can && assets && !del ? `<label class="cast-th mat-add" title="写真・動画を追加する"><span>＋<br>追加する</span><input type="file" accept="image/*,video/*" multiple data-pick-upload="${esc(theme)}" hidden></label>` : ""}</div>
+    ${items.length ? "" : '<p class="small muted" style="margin:0">まだ写真・動画がありません。上の「📷 写真・動画を追加する」を押してください。</p>'}
+    <div class="small row-btns" style="justify-content:space-between"><span><b>この動画に入る写真・動画（<span id="pickCount">${picked.filter(Boolean).length}</span>／${n}）</b>${pre ? '<span class="muted">　④の構成で「動画を作成」を押すと、この順で動画に入ります。</span>' : ""}</span>${picked.some(Boolean) && can ? '<button class="btn ghost small" type="button" data-pick-clear="1">すべて外して選び直す</button>' : ""}</div>
+    <div class="easy-slots" id="pickSlots">${pickSlotsHtml(picked)}</div>
+  </div>`;
+}
+function pickSlotsHtml(picked) {
+  return `${picked.map((m, i) => `<div class="easy-slot"><div class="cast-th">${m ? thumbOf({ ...m, src: "/_blob/" + m.asset }) : `<span>場面${i + 1}</span>`}</div>
+      ${m ? `<button class="btn ghost small" type="button" data-pick-out="${i}">× 外す</button>` : '<small class="muted">おまかせ</small>'}</div>`).join("")}`;
+}
+async function setPicked(theme, p, f, list) {   // list：場面ごとの {asset,kind}|null
+  if (!db) return;
+  if (pickTarget(theme, p) === "pre") { const items = list.filter(Boolean); preMedia[preKey(theme)] = items;
+    await db.collection("pre_media").doc(preKey(theme)).set({ shop: state.shop, theme, items, cast: preCast[preKey(theme)] || {}, at: new Date().toISOString() }); return; }
+  const cur = pickedList(theme, p, f);
+  for (let i = 0; i < f.shots.length; i++) { const a = cur[i], b = list[i]; if ((a && a.asset) !== (b && b.asset)) await setSlot(p.id, f.id, i, b || null); }
+  if (styleOf(p.id).mode !== "media") await saveStyle({ mode: "media" });   // 毎回書くと画面全体が描き直されるので、変わるときだけ
+}
+const easyCtx = () => { const all = shopPosts(), theme = state.makeTheme || (all.find(x => x.id === state.post) || {}).theme || "faq", ofTheme = all.filter(x => x.theme === theme),
+    raw = ofTheme.find(x => x.id === state.post) || ofTheme[ofTheme.length - 1] || null;   // viewEasy と同じ1本
+  return { theme, p: raw ? postNow(raw) : null, f: GUIDE.formats.find(x => x.themes.includes(theme)) }; };
+document.addEventListener("click", async e => {
+  const t = e.target;
+  const pa = t.closest("[data-pick-asset]");
+  if (pa) { const { theme, p, f } = easyCtx(); if (!f) return; const list = pickedList(theme, p, f), a = pa.dataset.pickAsset, k = list.findIndex(m => m && m.asset === a);
+    if (k >= 0) { list[k] = null; if (pickTarget(theme, p) === "pre") { const c = list.filter(Boolean); list.fill(null); c.forEach((m, i) => { list[i] = m; }); } }
+    else { const e0 = list.findIndex(m => !m); if (e0 < 0) { toast(`${f.shots.length}枚までです。どれかを外してから押してください`); return; } list[e0] = { asset: a, kind: pa.dataset.pickKind }; }
+    await setPicked(theme, p, f, list); refreshPicker(); return; }
+  if (t.closest("[data-pick-delmode]")) { state.pickDel = !state.pickDel; refreshPicker(true); return; }
+  if (t.closest("[data-pick-clear]")) { const { theme, p, f } = easyCtx(); if (!f) return; await setPicked(theme, p, f, Array(f.shots.length).fill(null)); toast("✓ すべて外しました。選び直してください"); refreshPicker(); return; }
+  const pd = t.closest("[data-pick-del]");
+  if (pd && db) { const a = pd.dataset.pickDel, { theme, p, f } = easyCtx(), mine = brandAssets.find(x => x.shop === state.shop && x.asset === a);
+    // 一覧から消す（ファイルは残して、一覧に出さないだけ。brand_assets の off）。この動画に入っていたら外す
+    const id = mine ? mine.id : `${state.shop}__h${a}`, doc = { ...(mine || { shop: state.shop, asset: a, kind: "image", scenes: [], note: "" }), off: true, at: new Date().toISOString() }; delete doc.id;
+    await db.collection("brand_assets").doc(id).set(doc);
+    const k = brandAssets.findIndex(x => x.id === id); if (k >= 0) brandAssets[k] = { id, ...doc }; else brandAssets.push({ id, ...doc });
+    if (f) { const list = pickedList(theme, p, f), j = list.findIndex(m => m && m.asset === a); if (j >= 0) { list[j] = null; if (pickTarget(theme, p) === "pre") { const c = list.filter(Boolean); list.fill(null); c.forEach((m, i) => { list[i] = m; }); } await setPicked(theme, p, f, list); } }
+    toast("✓ 一覧から消しました"); refreshPicker(); return; }
+  const po = t.closest("[data-pick-out]");
+  if (po) { const { theme, p, f } = easyCtx(); if (!f) return; const list = pickedList(theme, p, f); list[Number(po.dataset.pickOut)] = null;
+    if (pickTarget(theme, p) === "pre") { const c = list.filter(Boolean); list.fill(null); c.forEach((m, i) => { list[i] = m; }); }
+    await setPicked(theme, p, f, list); refreshPicker(); return; }
+});
+function refreshPicker(full) {
+  const { theme, p, f } = easyCtx(), el = $("#easyMedia"); if (!el || !f) { render(true); return; }
+  const tiles = [...el.querySelectorAll("[data-pick-asset]")], now = photoItems(p).map(x => x.asset);
+  if (full || state.pickDel || tiles.length !== now.length || tiles.some((t, i) => t.dataset.pickAsset !== now[i])) { el.outerHTML = mediaPicker(theme, p, f); return; }
+  // 一覧はそのまま（写真を読み込み直さないので暗くならない）。番号と下の枠だけ変える
+  const picked = pickedList(theme, p, f);
+  tiles.forEach(t => { const k = picked.findIndex(m => m && m.asset === t.dataset.pickAsset); t.setAttribute("aria-pressed", k >= 0);
+    let b = t.querySelector(".mpick-n"); if (k >= 0) { if (!b) { b = document.createElement("b"); b.className = "mpick-n"; t.appendChild(b); } b.textContent = k + 1; } else if (b) b.remove(); });
+  const sl = $("#pickSlots"); if (sl) sl.innerHTML = pickSlotsHtml(picked);
+  const c = $("#pickCount"); if (c) c.textContent = picked.filter(Boolean).length;
+  const cl = el.querySelector("[data-pick-clear]"); if (cl) cl.hidden = !picked.some(Boolean);
+}
+/* db の知らせ（写真の選択・素材）が来ても、選ぶ画面が出ているときは画面全体を描き直さない */
+const pickSnap = () => { if ($("#easyMedia") && !player) refreshPicker(); else renderSnap(); };   // 選ぶたびに全体を描き直さない（スマホで位置が飛ばないように）
+/* ＋この端末から：素材一覧にも入れて（brand_assets）、空いている場面に順に入れる。選ぶ窓の間に描き直されても消えないよう、押した時点で欄に直接つなぐ */
+async function pickUpload(input) {
+  const files = [...input.files]; if (!files.length || !assets || !db) return;
+  const { theme, p, f } = easyCtx(); if (!f) return;
+  const list = pickedList(theme, p, f); let up = 0, put = 0; const bad = [];
+  for (const file of files) {
+    toast(`上げています…（${up + 1}／${files.length}）`);
+    try { const r = await assets.upload(file), kind = r.contentType.startsWith("video") ? "video" : "image";
+      await db.collection("brand_assets").doc(`${state.shop}__u${Date.now().toString(36)}${up}`).set({ shop: state.shop, asset: r.id, kind, scenes: [], note: "", at: new Date().toISOString() });
+      up++; const e0 = list.findIndex(m => !m); if (e0 >= 0) { list[e0] = { asset: r.id, kind }; put++; }
+    } catch (err) { bad.push(err); }
+  }
+  input.value = ""; if (put) await setPicked(theme, p, f, list);
+  const big = bad.filter(e => e && e.code === "too_large");
+  if (bad.length) alertUp(bad, up);   // 上げられなかったものは、消えない知らせで出す
+  else toast(`✓ ${up}枚上げました${put < up ? `（${f.shots.length}枚までなので、${put}枚を動画に入れました。ほかは一覧に入っています）` : ""}`);
+  render(true);
+}
+/* 上げられなかったときの知らせ（すぐ消えるトーストではなく、閉じるまで残す） */
+function alertUp(bad, up) {
+  const big = bad.filter(e => e && e.code === "too_large"), other = bad.length - big.length;
+  const lines = [up ? `${up}枚は上げました。` : "", ...big.map(e => `・${e.name || "ファイル"}（${e.mb}MB）は大きすぎて上げられませんでした。`), other ? `・${other}つは形式が合わず上げられませんでした（写真はJPEG・PNG、動画はmp4）。` : ""].filter(Boolean);
+  let m = $("#upAlert"); if (!m) { m = document.createElement("div"); m.id = "upAlert"; document.body.appendChild(m); }
+  m.innerHTML = `<div class="ui-edit-card" role="alertdialog"><b>上げられなかったものがあります</b><div class="small" style="white-space:pre-line">${esc(lines.join("\n"))}</div>
+    ${big.length ? '<div class="small muted">1つ20MBまでです。動画は短く切るか、画質を下げて撮ってください（iPhone は 設定 → カメラ → ビデオ撮影 で「1080p」を選ぶと小さくなります）。</div>' : ""}
+    <div class="row-btns"><button class="btn" type="button" data-up-close="1">わかった</button></div></div>`;
+}
+document.addEventListener("click", e => { if (e.target.closest("[data-up-close]")) { const m = $("#upAlert"); if (m) m.remove(); } });
+document.addEventListener("click", e => { const inp = e.target.closest("[data-pick-upload]") || (e.target.closest("label") || {}).querySelector?.("[data-pick-upload]");
+  if (inp) inp.onchange = () => pickUpload(inp); }, true);
+/* ②アニメーションのみ：絵を選ぶ（2026-11-13 真由美さん：絵を押すと「使い方を決める」が出て、その先どうすればいいか分からない・「先に③で作ると」の意味が分からない）
+   絵を押す →「この絵をどこに使う？」［タイトル］［本文］［締め］［背景］を押すだけ。構成の前でも選べる（pre_media の cast）→「動画を作成」で post_styles の cast に入れる。
+   動画ができたあとは、その動画の cast に直接。上の「この動画で使う絵」で おまかせに戻す／使わない */
+const ANIM_PLACE = [["title", "タイトル"], ["qa", "本文"], ["end", "締め"], ["bg", "背景"]];
+const castOfEasy = (theme, p) => pickTarget(theme, p) === "pre" ? { ...(preCast[preKey(theme)] || {}) } : { ...(styleOf(p.id).cast || {}) };
+async function setCastEasy(theme, p, cast) {
+  if (!db) return;
+  if (pickTarget(theme, p) === "pre") { preCast[preKey(theme)] = cast;
+    await db.collection("pre_media").doc(preKey(theme)).set({ shop: state.shop, theme, items: preMedia[preKey(theme)] || [], cast, at: new Date().toISOString() }); }
+  else await saveStyle({ cast });
+}
+function animItems() {   // 絵・背景の一覧：お店の絵（はじめからの分・上げた絵）＋ これまでに上げた写真（libFor。選んだときに素材一覧にも入れる）
+  const out = assetsFor(state.shop).filter(a => !a.off && a.kind !== "video"), seen = new Set(out.map(a => a.asset).filter(Boolean));
+  const gone = new Set(brandAssets.filter(a => a.shop === state.shop && a.off && a.asset).map(a => a.asset));
+  for (const x of libFor()) if (x.kind !== "video" && !seen.has(x.asset) && !gone.has(x.asset)) { seen.add(x.asset); out.push({ id: "m:" + x.asset, asset: x.asset, kind: "image", src: "/_blob/" + x.asset }); }
+  return out;
+}
+function animPicker(theme, p) {   // 2026-11-13 真由美さん：「この動画で使う素材」の枠を押すと、上げた素材の一覧・素材を追加・おまかせが出る（シンプルに）
+  const can = dbState === "on", cast = castOfEasy(theme, p), items = animItems(), byId = id => items.find(x => x.id === id) || assetsFor(state.shop).find(x => x.id === id);
+  const pre = pickTarget(theme, p) === "pre", k0 = state.animSlot, l0 = (ANIM_PLACE.find(x => x[0] === k0) || [])[1];
+  const multi = k0 === "qa", qaIds = castIds(cast.qa);   // 本文は何枚でも（押した順に①②③…。本文の場面で順に使う）
+  const sheet = k0 && l0 ? `<div class="mat-sheet" id="animSheet"><b>「${l0}」に使う素材</b>${multi ? '<small class="muted" style="display:block;margin-top:4px">何枚でも選べます。押した順に、本文の場面で順番に使います。もう一度押すと外れます。</small>' : ""}
+      <div class="mat-grid">${items.map(it => { const n = multi ? qaIds.indexOf(it.id) + 1 : 0;
+        return `<button type="button" class="cast-th mat-th" data-cast-set="${k0}:${esc(it.id)}" aria-pressed="${multi ? n > 0 : cast[k0] === it.id}" ${can ? "" : "disabled"}>${thumbOf(it)}${multi ? `<span class="cast-tag qa-n"${n ? "" : " hidden"}>${n || ""}</span>` : ""}</button>`; }).join("")}
+        ${can && assets ? `<label class="cast-th mat-add" title="素材を追加する"><span>＋<br>追加する</span><input type="file" accept="image/*" multiple data-anim-up="${k0}" hidden></label>` : ""}</div>
+      ${items.length ? "" : '<small class="muted">まだ素材がありません。「＋ 追加する」で入れてください（キャラクター・イラスト・壁紙など）。</small>'}
+      <div class="row-btns"><button class="btn ${cast[k0] ? "ghost" : ""}" type="button" data-cast-set="${k0}:">おまかせ</button><button class="btn ${cast[k0] === "none" ? "" : "ghost"}" type="button" data-cast-set="${k0}:none">使わない</button>
+        <button class="btn ${multi ? "" : "ghost small"}" type="button" data-anim-slot="">${multi ? "決める" : "閉じる"}</button></div></div>` : "";
+  return `<div class="mat-panel" id="easyAnim">
+    <div class="small"><b>この動画で使う素材</b><br>変えたい場所を押してください。押さなければ、フィルモがおまかせで選びます。${pre ? "<br>④の構成で「動画を作成」を押すと、この素材で動画になります。" : ""}</div>
+    <div class="easy-slots">${ANIM_PLACE.map(([k, l]) => { const v = cast[k], ids = castIds(v), it = ids.length ? byId(ids[0]) : null;
+      return `<button type="button" class="easy-slot anim-slot" data-anim-slot="${k}" aria-pressed="${k === k0}" ${can ? "" : "disabled"}><span class="cast-th">${it ? thumbOf(it) + (ids.length > 1 ? `<span class="cast-tag">${ids.length}枚</span>` : "") : `<span>${v === "none" ? "使わない" : "おまかせ"}</span>`}</span><b class="small">${l}</b></button>`; }).join("")}</div>
+    ${sheet}
+  </div>`;
+}
+document.addEventListener("click", async e => {
+  const t = e.target;
+  const as = t.closest("[data-anim-slot]"); if (as) { state.animSlot = state.animSlot === as.dataset.animSlot ? "" : as.dataset.animSlot; render(true);
+    if (state.animSlot) setTimeout(() => { const sh = $("#animSheet"); if (sh) sh.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 60); return; }
+  const cs = t.closest("[data-cast-set]"); if (cs && t.closest("#easyAnim")) { let [k, v] = (m => [m[0], m.slice(1).join(":")])(cs.dataset.castSet.split(":")); const { theme, p } = easyCtx(), cast = castOfEasy(theme, p);
+    if (v && v.startsWith("m:") && db) {   // 写真として上げたものを絵として使う：素材一覧（brand_assets）にも入れて、その id を使う
+      const a = v.slice(2), id = `${state.shop}__u${Date.now().toString(36)}`, doc = { shop: state.shop, asset: a, kind: "image", scenes: [], note: "", at: new Date().toISOString() };
+      await db.collection("brand_assets").doc(id).set(doc); brandAssets.push({ id, ...doc }); v = id; }
+    if (k === "qa" && v && v !== "none") {   // 本文は何枚でも：押すたびに足す／外す。窓は閉じずに、番号だけその場で変える
+      const ids = castIds(cast.qa), j = ids.indexOf(v); if (j >= 0) ids.splice(j, 1); else ids.push(v);
+      if (ids.length) cast.qa = ids.join(","); else delete cast.qa;
+      cs.dataset.castSet = "qa:" + v; await setCastEasy(theme, p, cast);
+      document.querySelectorAll('#animSheet [data-cast-set^="qa:"]').forEach(b => { const id = b.dataset.castSet.slice(3), n = ids.indexOf(id) + 1, tag = b.querySelector(".qa-n");
+        b.setAttribute("aria-pressed", n > 0); if (tag) { tag.hidden = !n; tag.textContent = n || ""; } });
+      toast(j >= 0 ? "✓ 本文から外しました" : `✓ 本文の${ids.length}枚目に入れました`); return; }
+    if (v) cast[k] = v; else delete cast[k];
+    await setCastEasy(theme, p, cast); state.animSlot = ""; const l = (ANIM_PLACE.find(x => x[0] === k) || [])[1];
+    toast(v === "none" ? `✓ ${l}は使わないにしました` : v ? `✓ ${l}に入れました` : `✓ ${l}はおまかせにしました`); render(true); return; }
+});
+/* 枠の中の「＋ 追加する」：素材一覧（brand_assets）に入れて、1枚目をその場所に使う。選ぶ窓の間に描き直されても消えないよう、押した時点で欄に直接つなぐ */
+document.addEventListener("click", e => { const inp = e.target.closest("[data-anim-up]") || (e.target.closest("label") || {}).querySelector?.("[data-anim-up]");
+  if (inp) inp.onchange = async () => { const files = [...inp.files], k = inp.dataset.animUp; if (!files.length || !assets || !db) return;
+    const bad = [], newIds = []; let first = "", up = 0;
+    for (const file of files) { toast(`上げています…（${up + bad.length + 1}／${files.length}）`);
+      try { const r = await assets.upload(file), id = `${state.shop}__u${Date.now().toString(36)}${up}`, doc = { shop: state.shop, asset: r.id, kind: "image", scenes: [], note: "", at: new Date().toISOString() };
+        await db.collection("brand_assets").doc(id).set(doc); brandAssets.push({ id, ...doc }); newIds.push(id); if (!first) first = id; up++; } catch (err) { bad.push(err); } }
+    inp.value = "";
+    if (first) { const { theme, p } = easyCtx(), cast = castOfEasy(theme, p);
+      if (k === "qa") { cast.qa = [...castIds(cast.qa), ...newIds].join(","); } else { cast[k] = first; state.animSlot = ""; }   // 本文は上げた分を全部足す
+      await setCastEasy(theme, p, cast); }
+    if (bad.length) alertUp(bad, up); else toast(`✓ ${up}枚上げて、${(ANIM_PLACE.find(x => x[0] === k) || [])[1]}に入れました`);
+    render(true); }; }, true);
+/* このお店ならではのテーマ（2026-11-13 真由美さん C）：基本のテーマはそのまま、その下にフィルモがお店の情報から考えたテーマを足す。
+   db の shop_themes（お店ごと {items:[{title,desc,ids}], at}）。選ぶと「自由に作る」と同じ作り方（タイトルが決まっていて、材料はカルテ全部から合うものだけ）。
+   サービス情報が変わったら「考え直す」を出す。指示は engine.py の SUGGEST_RULES と同じに保つ */
+let shopThemes = {};
+const SUGGEST_RULES = `このお店のInstagramリールで作れる「このお店ならではのテーマ」を5〜8個考えてください。
+- 下の【材料】に書いてあることだけで、1本の動画と投稿文が作れるテーマにする。材料にないこと（新商品・イベント・実績・数字など）を前提にしない。
+- 次の基本テーマと同じものは出さない：よくある質問・お店の想い・サービス紹介・モニター募集・お客様の声・選ばれる理由。
+- お店の業種らしさ・こだわり・強み・読む人の悩みに合うものを選ぶ。1本で伝えることは1つ。似たテーマを並べない。
+- title：動画のタイトルになる言葉（20文字くらいまで）。desc：どんな動画か（30文字くらいまで）。ids：そのテーマで使う材料のid。`;
+const ownPicked = shop => !!(state.genTitle && ((shopThemes[shop] || {}).items || []).some(x => x.title === state.genTitle));
+function ownThemesHtml(shop, theme) {
+  const doc = shopThemes[shop], items = (doc && doc.items) || [], can = sample && dbState === "on" && !state.ownBusy;
+  const stale = doc && doc.at && karteAt(shop) > doc.at;
+  const head = `<div class="row-btns" style="justify-content:space-between;margin-top:10px"><b>このお店ならではのテーマ</b>
+    ${items.length && can ? `<button class="linkish" type="button" data-own-suggest="1">考え直す</button>` : ""}</div>`;
+  if (state.ownBusy) return head + `<p class="small muted" style="margin:0">フィルモがサービス情報を読んで、テーマを考えています…（30秒くらい）</p>`;
+  if (!items.length) return head + `<p class="small muted" style="margin:0">サービス情報をもとに、このお店に合うテーマをフィルモが考えます（1回 約3円）。</p>
+    <button class="btn ghost" type="button" data-own-suggest="1" ${can ? "" : "disabled"}>✨ このお店に合うテーマを考えてもらう</button>${sample ? "" : '<small class="muted">この画面ではAIが使えません。</small>'}`;
+  return head + (stale ? `<p class="small" style="margin:0;color:var(--price-ink)">サービス情報が新しくなっています。「考え直す」で今の情報に合わせられます。</p>` : "")
+    + `<div class="cards">${items.map((it, i) => `<button type="button" class="card" data-own-theme="${i}" aria-pressed="${theme === "free" && state.genTitle === it.title}"><b>${esc(it.title)}</b><small>${esc(it.desc || "")}</small></button>`).join("")}</div>`;
+}
+async function suggestThemes(shop) {
+  const K = karteStruct(shop), mats = selectMaterials(K, "free", { title: "（テーマの候補）" }), ids = new Set(mats.map(m => m.id));
+  const out = await sample.json(systemPromptJs(K) + "\n\n" + SUGGEST_RULES + "\n\n【材料】\n" + matsText(mats)
+    + `\n\n答えは {"items":[{"title":"…","desc":"…","ids":["…"]}]} の形のJSONだけにしてください。`, { cache: false });
+  const base = new Set(["よくある質問", "お店の想い", "想い・理念", "サービス紹介", "モニター募集", "お客様の声", "選ばれる理由"]), items = [];
+  for (const it of (out && Array.isArray(out.items) ? out.items : [])) {   // 材料にない id だけのもの・基本テーマと同じ名前は外す（engine.suggest_themes と同じ）
+    const t = String(it.title || "").trim(), use = (Array.isArray(it.ids) ? it.ids : []).map(String).filter(i => ids.has(i));
+    if (t && use.length && !base.has(t) && !items.some(x => x.title === t)) items.push({ title: t, desc: String(it.desc || "").trim(), ids: use });
+  }
+  return items.slice(0, 8);
+}
+document.addEventListener("click", async e => {
+  if (!e.target.closest("[data-own-suggest]") || !sample || !db || state.ownBusy) return;
+  const shop = state.shop; state.ownBusy = true; render(true);
+  try { const items = await suggestThemes(shop);
+    if (!items.length) toast("今の情報では、ほかのテーマが見つかりませんでした。サービス情報を足すと増えます");
+    else { await db.collection("shop_themes").doc(shop).set({ shop, items, at: new Date().toISOString() }); shopThemes[shop] = { items, at: new Date().toISOString() }; toast(`✓ ${items.length}個のテーマを考えました`); }
+  } catch (err) { toast("うまく考えられませんでした。少し待ってからもう一度押してください"); }
+  state.ownBusy = false; render(true);
+});
+/* OP・ED（オープニング・エンディング）を構成の前に選ぶ（2026-11-08 真由美さん：場所は構成作成の前）。
+   構成があればその構成に（drafts の post.op）、なければ次に作る構成に（state.preOp）。動画を作成で post_styles の op に写す */
+const preOp = theme => { const d = draftOf(theme); return (d && d.post.op) || (state.preOp || {})[theme] || "auto"; };
+function preOpRow(theme) {
+  const oes = opEdSrc(state.shop), has = !!(oes.op || oes.ed), v = preOp(theme);
+  return `<div class="ved-row small" style="margin-top:6px"><b>OP・ED</b><span class="muted">（オープニング・エンディングの動画）</span>
+    ${has ? `<select id="preOpSel" data-theme="${esc(theme)}">${Object.entries(OP_CHOICES).map(([k, l]) => `<option value="${k}" ${k === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <small class="muted" style="flex-basis:100%">${v === "auto" ? `おまかせ：${opEdAuto(theme) ? "お店のCMのような投稿なので付けます" : "最初の1〜2秒が大事な投稿なので付けません"}。` : ""}付けると動画が約${Math.round((OP_SEC + ED_SEC) * 10) / 10}秒長くなります（OPとEDの両方のとき）。</small>`
+      : `<small class="muted">まだ入っていません（サービス情報の「主に使う素材」で入れられます）</small>`}</div>`;
+}
+document.addEventListener("change", async e => {
+  if (e.target.id !== "preOpSel") return;
+  const theme = e.target.dataset.theme, v = e.target.value, d = draftOf(theme);
+  if (d) { d.post = { ...d.post, op: v }; await saveDraft(d); }
+  else state.preOp = { ...(state.preOp || {}), [theme]: v };
+  toast("✓ OP・EDを「" + OP_CHOICES[v] + "」にしました"); render(true);
+});
+/* 音楽・ナレーションも構成の前に選ぶ（2026-11-16 真由美さん C：作ったあとに選ぶと「作り直し？」「選んだあとどうするん？」になる）。
+   OP・ED と同じ：構成があれば drafts の post.music・narr、なければ次に作る構成に（state.preSound）。動画を作成で post_styles に写す。
+   動画ができたあとは1行（音楽：○○／ナレーション：○○［変える］）。変えても作り直しにはならず、その動画にそのまま入る */
+const NARR_LABEL = { none: "なし", ai: "AIの声", mine: "自分の声" };
+const preSound = theme => { const d = draftOf(theme), ps = (state.preSound || {})[theme] || {}; return { music: (d && d.post.music) || ps.music || "auto", narr: (d && d.post.narr) || ps.narr || "none" }; };
+function preSoundRow(theme) {
+  const v = preSound(theme), K = karteNow(state.shop), tone = (K.karte.find(r => r[0] === "話し方") || [])[2] || K.tone || "", [auto] = chooseLook(K.industry, tone, null);
+  return `<div class="ved-row small" style="margin-top:6px"><b>音楽</b>
+      <select class="preSoundSel" data-k="music" data-theme="${esc(theme)}"><option value="auto" ${v.music === "auto" ? "selected" : ""}>おまかせ（${esc(MUSIC[auto] || "")}）</option>${Object.entries(MUSIC).map(([k, l]) => `<option value="${k}" ${v.music === k ? "selected" : ""}>${l}</option>`).join("")}<option value="none" ${v.music === "none" ? "selected" : ""}>つけない</option></select></div>
+    <div class="ved-row small"><b>ナレーション</b>
+      <select class="preSoundSel" data-k="narr" data-theme="${esc(theme)}"><option value="none" ${v.narr === "none" ? "selected" : ""}>つけない</option><option value="ai" ${v.narr === "ai" ? "selected" : ""}>AIの声で読む</option></select>
+      <small class="muted" style="flex-basis:100%">${v.narr === "ai" ? "動画の文字をAIの声が読み上げます。ほかにすることはありません。" : ""}動画ができたあとでも、つけない・選び直す・自分の曲や自分の声に変えられます（作り直しにはなりません）。</small></div>`;
+}
+document.addEventListener("change", async e => {
+  if (!e.target.classList || !e.target.classList.contains("preSoundSel")) return;
+  const theme = e.target.dataset.theme, k = e.target.dataset.k, v = e.target.value, d = draftOf(theme);
+  if (d) { d.post = { ...d.post, [k]: v }; await saveDraft(d); }
+  else state.preSound = { ...(state.preSound || {}), [theme]: { ...((state.preSound || {})[theme] || {}), [k]: v } };
+  toast(k === "music" ? "✓ 音楽を選びました" : v === "ai" ? "✓ ナレーションをAIの声にしました" : "✓ ナレーションはつけないにしました"); render(true);
+});
+/* 動画ができたあとの音楽・ナレーション（2026-11-16 真由美さん：「変更する」ボタンの方がわかりやすい。で、実行ボタン）。
+   「🎵 音楽・ナレーションを変更する」→ 選ぶ（まだ保存しない：state.sndPend）→「実行」でその動画に入れる（作り直しにはならない）／「やめる」で元のまま */
+function easySoundPanel(p) {
+  const st = styleOf(p.id), cur = { music: st.music || p.music || "auto", narr: st.narr || p.narr || "none", musicOpts: musicOpts(p) };
+  const pend = state.sndPend && state.sndPend.post === p.id ? state.sndPend : null, v = pend || cur, on = dbState === "on";
+  const mLabel = m => m === "none" ? "なし" : m.startsWith("asset:") ? "自分の曲" : m === "auto" ? musicOf(p).label.split("（")[0] + "（おまかせ）" : MUSIC[m] || m;
+  const nLabel = n => n.startsWith("asset:") ? "自分の声" : NARR_LABEL[n] || "なし";
+  const now = `<small class="muted">いま：音楽 ${esc(mLabel(cur.music))}／ナレーション ${esc(nLabel(cur.narr))}</small>`;
+  if (!state.sndOpen || state.sndOpen !== p.id) return `<div class="snd-easy">${now}<button class="btn ghost" type="button" data-snd-open="${esc(p.id)}" ${on ? "" : "disabled"}>🎵 音楽・ナレーションを変更する</button></div>`;
+  const o = v.musicOpts;
+  return `<div class="snd-easy sub-panel" id="sndEasy"><b>音楽・ナレーションを変更する</b>${now}
+    <div class="ved-row"><span>音楽</span><select class="sndPend" data-k="music"><option value="auto" ${v.music === "auto" ? "selected" : ""}>おまかせ</option>${Object.entries(MUSIC).map(([k, l]) => `<option value="${k}" ${v.music === k ? "selected" : ""}>${l}</option>`).join("")}<option value="none" ${v.music === "none" ? "selected" : ""}>つけない</option>${v.music.startsWith("asset:") ? `<option value="${esc(v.music)}" selected>自分の曲</option>` : ""}</select></div>
+    ${assets ? `<label class="btn ghost small-btn">自分の曲を上げる<input type="file" accept="audio/*,video/mp4" data-snd-up="music" hidden></label>` : ""}
+    ${v.music !== "none" ? `<details class="tune"><summary>音量・フェードを調整する</summary>${MUSIC_FIELDS.map(([k, label, min, max, step]) => `<label class="tune-row"><span>${label}<b>${o[k]}</b></span><input type="range" class="sndPend" data-k="opt:${k}" min="${min}" max="${max}" step="${step}" value="${o[k]}"></label>`).join("")}</details>` : ""}
+    <div class="ved-row"><span>ナレーション</span><select class="sndPend" data-k="narr"><option value="none" ${v.narr === "none" ? "selected" : ""}>つけない</option><option value="ai" ${v.narr === "ai" ? "selected" : ""}>AIの声で読む</option>${v.narr.startsWith("asset:") ? `<option value="${esc(v.narr)}" selected>自分の声</option>` : ""}</select></div>
+    ${v.narr === "ai" ? '<small class="muted">動画の文字をAIの声が読み上げます。</small>' : ""}
+    ${assets ? `<label class="btn ghost small-btn">自分の声を上げる<input type="file" accept="audio/*,video/mp4" data-snd-up="narr" hidden></label><small class="muted" id="sndStatus">スマホのボイスメモで録った声を上げてください</small>` : ""}
+    <small class="muted">「実行」を押すと、この動画に入ります（作り直しにはなりません）。▶で再生して確かめてください。</small>
+    <div class="row-btns"><button class="btn" type="button" data-snd-run="${esc(p.id)}">実行</button><button class="btn ghost" type="button" data-snd-cancel="1">やめる</button></div></div>`;
+}
+const sndBase = id => { const p = shopPosts().find(x => x.id === id) || {}, st = styleOf(id); return state.sndPend && state.sndPend.post === id ? state.sndPend : { post: id, music: st.music || p.music || "auto", narr: st.narr || p.narr || "none", musicOpts: musicOpts(p.id ? p : { id }) }; };
+document.addEventListener("click", async e => {
+  const op = e.target.closest("[data-snd-open]"); if (op) { state.sndOpen = op.dataset.sndOpen; state.sndPend = null; render(true); return; }
+  if (e.target.closest("[data-snd-cancel]")) { state.sndOpen = ""; state.sndPend = null; render(true); return; }
+  const run = e.target.closest("[data-snd-run]"); if (run && db) { const id = run.dataset.sndRun, v = sndBase(id), cur = styleOf(id), { id: _x, ...rest } = cur;
+    await db.collection("post_styles").doc(id).set({ ...rest, music: v.music, narr: v.narr, musicOpts: v.musicOpts, at: new Date().toISOString() });
+    state.sndOpen = ""; state.sndPend = null; toast("✓ 音楽・ナレーションを変えました。▶で確かめてください"); render(true); }
+});
+document.addEventListener("change", async e => {
+  const t = e.target; if (!state.sndOpen || !t.closest || !t.closest("#sndEasy")) return;
+  const v = { ...sndBase(state.sndOpen) };
+  if (t.classList.contains("sndPend")) { const k = t.dataset.k;
+    if (k.startsWith("opt:")) { v.musicOpts = { ...v.musicOpts, [k.slice(4)]: Number(t.value) }; if (k === "opt:vol") v.volSet = true;
+      state.sndPend = v; const lb = t.closest("label").querySelector("b"); if (lb) lb.textContent = t.value; return; }   // 調整は描き直さない（開いたまま）
+    v[k] = t.value;
+    if (k === "narr" && !v.volSet) v.musicOpts = { ...v.musicOpts, vol: t.value === "none" ? 45 : 20 };   // 声があるときは音楽を小さく（いつもの決まり）
+    state.sndPend = v; render(true); return; }
+  const up = t.dataset.sndUp; if (up && t.files.length && assets) { const st = $("#sndStatus"); if (st) st.textContent = "上げています…";
+    try { const r = await assets.upload(t.files[0]); state.sndPend = { ...v, [up]: "asset:" + r.id }; render(true); }
+    catch (err) { if (st) st.textContent = upMsg(err, "この形式は上げられませんでした。mp3 か、スマホで録った動画（mp4）にしてみてください。"); } }
+});
+function animPanelEasy(p, label = "見てみる") {
   p = animPost(p);
   const { total } = animMarkup(p, karteNow(state.shop).name, state.shop === "yorozu");
+  const oe = opEdOf(p), oes = opEdSrc(state.shop), all = total + (oes.op && oe.op ? OP_SEC : 0) + (oes.ed && oe.ed ? ED_SEC : 0);   // OP・ED の分も入れた長さ
   return `<div class="an-box" id="anBox" data-post="${esc(p.id)}"><div class="an-stage" id="anStage"></div><video id="anVid" playsinline hidden></video>
-    <div class="pv-empty" id="anCover"><button class="btn" type="button" data-anim-play="1">▶ 見てみる（約${Math.round(total)}秒）</button></div></div>
-    <small class="muted">再生中にタップすると止まります。／音楽：${esc(musicOf(p).label)}${narrOf(p).choice !== "none" ? "／ナレーションあり" : ""}</small>`;
+    <div class="pv-empty" id="anCover"><button class="btn" type="button" data-anim-play="1">▶ ${label}（約${Math.round(all)}秒${all > total ? "・OP/EDこみ" : ""}）</button></div></div>
+    <small class="muted">再生中にタップすると止まります。／音楽：${esc(musicOf(p).label)}${narrOf(p).choice !== "none" ? "／ナレーションあり" : ""}</small>
+    ${String(p.id).startsWith("draft:") || dbState !== "on" ? "" : `<button class="btn" type="button" data-ved-open="${esc(p.id)}">✎ 動画を直す（文字・大きさ・位置・長さ）</button>
+      ${easySoundPanel(p)}`}`;   // 2026-11-08 真由美さん：AI自動作成でも音楽・ナレーションを選べるように
 }
 document.addEventListener("click", async e => {
   const mm = e.target.closest("[data-make-mode]"); if (mm) { state.makeMode = mm.dataset.makeMode; saveUi(); render(); window.scrollTo(0, 0); return; }
@@ -1320,21 +1758,32 @@ document.addEventListener("click", async e => {
     if (!on) setTimeout(() => { const el = $("#easyStep2"); if (el) el.scrollIntoView({ block: "start", behavior: "smooth" }); }, 150);   // 写真・動画を選ぶ → 素材の場所へ
     return; }
   if (e.target.closest("[data-copy-cap]")) {
-    const t = $("#capBox"); try { await navigator.clipboard.writeText(t.textContent); toast("✓ 投稿文をコピーしました"); }
+    const t = $("#capBox"); try { await navigator.clipboard.writeText(t.value != null ? t.value : t.textContent); toast("✓ 投稿文をコピーしました"); }
     catch (err) { const r = document.createRange(); r.selectNodeContents(t); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); toast("文字を選びました。長押しでコピーしてください"); }
   }
 });
-document.addEventListener("change", async e => {
-  const fid = e.target.dataset.easyUpload; if (!fid || !assets || !db) return;
-  const files = [...e.target.files], postId = state.post, st = $("#easyUp"), n = GUIDE.formats.find(x => x.id === fid).shots.length;
-  for (let i = 0; i < Math.min(files.length, n); i++) {
-    if (st) st.textContent = `上げています…（${i + 1}／${Math.min(files.length, n)}）`;
+/* 写真・動画をまとめて入れる。空いている枠から順に入れ、空きがなければ1枠目から差しかえる。
+   ファイルを選ぶ窓が開いている間に画面が描き直されても選んだものが消えないよう、ボタンを押した時点でその欄に直接つなぐ（2026-11-08 真由美さん：3枚まとめて選べない） */
+async function easyUpload(input) {
+  const fid = input.dataset.easyUpload; if (!fid || !assets || !db) return;
+  const files = [...input.files], postId = state.post, n = GUIDE.formats.find(x => x.id === fid).shots.length; if (!files.length) return;
+  const st = () => $("#easyUp");
+  const used = new Set(mediaFor(postId, fid).filter(m => m.asset).map(m => m.shot));
+  const order = [...Array(n).keys()].filter(i => !used.has(i)).concat([...Array(n).keys()].filter(i => used.has(i)));
+  const k = Math.min(files.length, n); let ok = 0; const bad = [];
+  for (let i = 0; i < k; i++) {
+    if (st()) st().textContent = `上げています…（${i + 1}／${k}）`;
     try { const r = await assets.upload(files[i]);
-      await setSlot(postId, fid, i, { asset: r.id, kind: r.contentType.startsWith("video") ? "video" : "image" });
-    } catch (err) { if (st) st.textContent = "上げられないファイルがありました。写真はJPEG・PNG、動画はmp4で試してください。"; }
+      await setSlot(postId, fid, order[i], { asset: r.id, kind: r.contentType.startsWith("video") ? "video" : "image" }); ok++;
+    } catch (err) { bad.push(err); }
   }
-  toast("✓ 上げました");
-});
+  if (bad.length) { input.value = ""; alertUp(bad, ok); render(true); return; }
+  input.value = "";
+  toast(files.length > n ? `✓ ${ok}枚入れました（${n}枚までなので、残りは入れていません）` : `✓ ${ok}枚入れました`); render(true);
+}
+document.addEventListener("click", e => { const inp = e.target.closest("[data-easy-upload]") || (e.target.closest("label") || {}).querySelector?.("[data-easy-upload]");
+  if (inp) inp.onchange = () => { inp.dataset.done = "1"; easyUpload(inp); }; }, true);
+document.addEventListener("change", e => { const t = e.target; if (t.dataset && t.dataset.easyUpload && !t.onchange) easyUpload(t); });
 
 function viewMake() {
   if ((state.makeMode || "easy") === "easy") return viewEasy();
@@ -1362,7 +1811,7 @@ function viewMake() {
   <div class="head"><h1>動画作成</h1>${modeTabs()}</div>
   <p class="small muted" style="margin:0">自分で作成：文字・音楽・ナレーション・絵や背景を、自分で細かく決めて直せます。</p>
   <div class="themes" role="group" aria-label="テーマ">
-    ${THEMES.map(([k, l]) => { let why = ""; try { selectMaterials(K, k, { faq: 0, title: "（タイトル）", service: (K.services.find(x => x.active) || {}).id }); } catch (e) { why = e.message; }
+    ${THEME_PICK.map(([k, l]) => { let why = ""; try { selectMaterials(K, k, { faq: 0, title: "（タイトル）", service: (K.services.find(x => x.active) || {}).id }); } catch (e) { why = e.message; }
       const has = all.some(x => x.theme === k);
       return `<button data-theme-pick="${k}" aria-pressed="${theme === k}" ${has || !why ? "" : "disabled"} title="${esc(why)}">${l}</button>`; }).join("")}
   </div>
@@ -1492,6 +1941,86 @@ document.addEventListener("click", async e => {
   if (u && db) { await db.collection("post_hidden").doc(u.dataset.unhide).delete(); hiddenPosts = hiddenPosts.filter(h => h.id !== u.dataset.unhide); toast("✓ 元に戻しました"); render(true); }
 });
 
+/* 画面の文字を直す（2026-11-08 真由美さん：アプリの中の文章を自分で直したい。いちいちロズに頼まなくていいように）
+   設定の「✎ 画面の文字を直す」→ 直したい文字を押す → 打ち直して保存。db の ui_text {from（もとの文）, to, at}。アプリ全体（どのお店でも）に効く。
+   画面に文字が出るたびに、もとの文とまったく同じ文字を置きかえる（MutationObserver）。動画の中の文字（.an-stage）と入力欄の中身は置きかえない。
+   数字など変わる所が入った文は、その数字のときだけ置きかわる。ロズはあとで ArtifactData で読んで、元のファイルにも写す */
+const UP_MAX = 20 * 1024 * 1024;
+const upMsg = (err, fallback) => err && err.code === "too_large"
+  ? `大きすぎて上げられませんでした${err.name ? `（${err.name}${err.mb ? "・" + err.mb + "MB" : ""}）` : ""}。1つ20MBまでです。動画は短く切るか、画質を下げて撮ってください（iPhone は 設定→カメラ→ビデオ撮影 で 1080p にすると小さくなります）。`
+  : fallback;
+let uiOwner = false, uiPass = false;   // uiPass：直すモードのまま、ボタンを押して奥の画面を開ける
+let uiText = [], uiEdit = false, uiCur = null, uiMapC = new Map(), uiRev = new Map();
+const uiId = t => { let h = 5381; for (const c of t) h = ((h * 33) ^ c.codePointAt(0)) >>> 0; return "t" + h.toString(36) + t.length; };
+function uiRebuild() { uiMapC = new Map(uiText.filter(x => x.from && x.to != null).map(x => [x.from, x.to])); uiRev = new Map([...uiMapC].map(([a, b]) => [b, a])); uiApply(document.body); }
+function uiApply(root) {
+  if (!uiMapC.size || !root) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) { const t = n.nodeValue, k = t.trim(); if (!k || !uiMapC.has(k)) continue;
+    const p = n.parentElement; if (p && p.closest("textarea, script, style, .an-stage, #uiEditBox, .ui-raw")) continue; n.nodeValue = t.replace(k, uiMapC.get(k)); }
+  if (root.querySelectorAll) root.querySelectorAll("[placeholder]").forEach(el => { const v = el.getAttribute("placeholder"); if (uiMapC.has(v)) el.setAttribute("placeholder", uiMapC.get(v)); });
+}
+new MutationObserver(ms => { if (!uiMapC.size) return; ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) uiApply(n); else if (n.nodeType === 3 && n.parentElement) uiApply(n.parentElement); })); })
+  .observe(document.body, { childList: true, subtree: true });
+function uiBar() {
+  let b = $("#uiEditBar");
+  if (!uiEdit) { if (b) b.remove(); const m = $("#uiEditBox"); if (m) m.remove(); document.body.classList.remove("ui-editing"); return; }
+  if (!b) { b = document.createElement("div"); b.id = "uiEditBar"; document.body.appendChild(b); }
+  document.body.classList.add("ui-editing");
+  document.body.classList.toggle("ui-pass", uiPass);
+  b.innerHTML = `<span>${uiPass ? "👆 ふつうに動かせます。直したい画面を開いたら「✎ 直す」" : "✎ 直したい文字を押してね"}</span>
+    <span class="ui-seg" role="group" aria-label="モード"><button type="button" data-ui-mode="edit" aria-pressed="${!uiPass}">✎ 直す</button><button type="button" data-ui-mode="pass" aria-pressed="${uiPass}">👆 動かす</button></span>
+    <button class="btn small" type="button" data-ui-end="1">終わる</button>`;
+}
+function uiOpen(o) {
+  const from = uiRev.get(o.cur) || o.cur; uiCur = { ...o, from };
+  let m = $("#uiEditBox"); if (!m) { m = document.createElement("div"); m.id = "uiEditBox"; document.body.appendChild(m); }
+  m.innerHTML = `<div class="ui-edit-card" role="dialog" aria-label="この文字を直す"><b>${o.kind === "ph" ? "入力欄のうすい例の文字を直す" : "この文字を直す"}</b>
+    ${from !== o.cur ? `<small class="muted">もとの文：${esc(from)}</small>` : ""}
+    <textarea id="uiEditText" rows="3">${esc(o.cur)}</textarea>
+    <small class="muted">保存すると、ほかの画面の同じ文字も変わります。</small>
+    <div class="row-btns"><button class="btn" type="button" data-ui-save="1">保存</button>${from !== o.cur ? '<button class="btn ghost" type="button" data-ui-reset="1">もとに戻す</button>' : ""}<button class="btn ghost" type="button" data-ui-cancel="1">やめる</button></div></div>`;
+  const ta = $("#uiEditText"); if (ta) { ta.focus(); ta.select(); }
+}
+const uiClose = () => { uiCur = null; const m = $("#uiEditBox"); if (m) m.remove(); };
+window.addEventListener("click", async e => {
+  const t = e.target;
+  if (t.closest("[data-ui-edit]")) { e.preventDefault(); e.stopPropagation(); if (!uiOwner) return; uiEdit = true; uiPass = false; uiBar(); toast("直したい文字を押してね"); return; }
+  if (!uiEdit) { const un = t.closest("[data-ui-undo]"); if (un && db) { e.stopPropagation(); await db.collection("ui_text").doc(un.dataset.uiUndo).delete(); uiText = uiText.filter(x => x.id !== un.dataset.uiUndo); uiRebuild(); render(true); toast("✓ もとに戻しました"); } return; }
+  if (t.closest("#uiEditBar")) { e.stopPropagation();
+    const md = t.closest("[data-ui-mode]"); if (md) { uiPass = md.dataset.uiMode === "pass"; uiClose(); uiBar(); return; }
+    if (t.closest("[data-ui-end]")) { uiEdit = false; uiPass = false; uiClose(); uiBar(); render(true); } return; }
+  if (uiPass) return;   // 動かすモード：ふつうにボタンが動く
+  if (t.closest("#uiEditBox")) {
+    e.stopPropagation();
+    if (t.closest("[data-ui-cancel]")) { uiClose(); return; }
+    if (!uiCur || !db) return;
+    if (t.closest("[data-ui-reset]")) { await db.collection("ui_text").doc(uiId(uiCur.from)).delete(); uiText = uiText.filter(x => x.from !== uiCur.from); }
+    else if (t.closest("[data-ui-save]")) { const to = ($("#uiEditText").value || "").trim(); if (!to) { toast("文字を入れてください"); return; }
+      if (to === uiCur.from) { await db.collection("ui_text").doc(uiId(uiCur.from)).delete(); uiText = uiText.filter(x => x.from !== uiCur.from); }
+      else { await db.collection("ui_text").doc(uiId(uiCur.from)).set({ from: uiCur.from, to, at: new Date().toISOString() });
+        uiText = [...uiText.filter(x => x.from !== uiCur.from), { id: uiId(uiCur.from), from: uiCur.from, to }]; } }
+    else return;
+    uiClose(); uiRebuild(); render(true); uiBar(); toast("✓ 直しました"); return;
+  }
+  // 入力欄（中身がある）や動画の画面を押したら、自動で「👆 動かす」にして、そのまま打てるようにする
+  //（2026-11-08 真由美さん：直すモードのまま動画の文字を打って保存したら、文字が変わっていなかった）
+  const isField = t.closest("textarea, input, select, [contenteditable]");
+  if ((isField && !(t.getAttribute("placeholder") && !t.value)) || t.closest(".an-stage, .ved-stage")) {
+    uiPass = true; uiBar(); toast("👆 動かすにしました。そのまま打てます（画面の文字を直すときは下の帯で ✎ 直す）");
+    if (isField && t.focus) t.focus(); return; }
+  // 直すモード中は、ボタンなどを押しても動かさずに、押した文字を直す
+  e.preventDefault(); e.stopPropagation();
+  if ((t.tagName === "TEXTAREA" || t.tagName === "INPUT") && t.getAttribute("placeholder")) { uiOpen({ kind: "ph", cur: t.getAttribute("placeholder") }); return; }
+  // 押したところの真下にある文字を選ぶ（なければ、押したものの中でいちばん長い文）
+  const texts = []; { const w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) if (n.nodeValue.trim()) texts.push(n); }
+  const under = texts.find(n => { const r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()].some(q => e.clientX >= q.left - 2 && e.clientX <= q.right + 2 && e.clientY >= q.top - 2 && e.clientY <= q.bottom + 2); });
+  const node = under || texts.sort((a, b) => b.nodeValue.trim().length - a.nodeValue.trim().length)[0] || null;
+  if (!node || (node.parentElement && node.parentElement.closest(".an-stage, textarea"))) { toast("ここは直せません（動画の中の文字は「画面を見ながら直す」で）"); return; }
+  if (!/[ぁ-んァ-ヶ一-龠々a-zA-Zａ-ｚＡ-Ｚ]/.test(node.nodeValue)) { toast("数字や記号だけの所は直せません"); return; }   // 「1」を直すと、アプリ中の「1」が全部変わってしまうので
+  uiOpen({ kind: "text", cur: node.nodeValue.trim() });
+}, true);
+["pointerdown", "change", "submit", "focusin"].forEach(ev => window.addEventListener(ev, e => { if (uiEdit && !uiPass && e.target.closest && !e.target.closest("#uiEditBar, #uiEditBox, textarea, input, select, .an-stage, .ved-stage")) { if (ev === "change" || ev === "submit") e.preventDefault(); e.stopPropagation(); if (ev === "focusin" && e.target.blur) e.target.blur(); } }, true));
 function viewSet() {
   const s = shopData(state.shop);
   const tg = (id, on, label, sub) => `<div class="row"><div class="label"><label for="${id}">${label}</label><small>${sub}</small></div><div class="toggle"><input type="checkbox" id="${id}" ${on ? "checked" : ""}><span></span></div></div>`;
@@ -1499,6 +2028,10 @@ function viewSet() {
   <div class="head"><h1>設定</h1><p>${esc(s.name)}</p></div>
   <p class="small muted" style="margin:0">試作のため、ここで切り替えても保存されません。</p>
   <div><button class="btn ghost" type="button" data-tour-start="1">フィルモの使い方の案内をもう一度見る</button></div>
+  ${uiOwner ? `<section class="panel"><h2>画面の文字を直す <small class="muted" style="font-weight:400">（あなただけに出ています）</small></h2><p class="small muted" style="margin:0 0 8px">見出し・ボタン・説明など、アプリの中の文字を自分で直せます。押すと「直すモード」になるので、直したい文字を押して打ち直してください。
+    直した文字は、ほかの画面の同じ文字も変わります（どのお店の画面でも）。奥の画面（開いたあとに出る画面）は、帯の「👆 動かす」で開いてから「✎ 直す」に戻してください。お店（クライアント）の画面には、このボタンは出ません。</p>
+    <div class="row-btns"><button class="btn" type="button" data-ui-edit="1" ${dbState === "on" ? "" : "disabled"}>✎ 画面の文字を直す</button></div>
+    ${uiText.length ? `<details class="small" style="margin-top:8px"><summary>直した文字の一覧（${uiText.length}か所）</summary><ul style="margin:6px 0 0;padding-left:18px">${uiText.map(x => `<li style="margin:4px 0"><span class="ui-raw">${esc(x.from)}</span> → <b class="ui-raw">${esc(x.to)}</b> <button class="linkish" type="button" data-ui-undo="${esc(x.id)}">もとに戻す</button></li>`).join("")}</ul></details>` : ""}</section>` : ""}
   <div class="settings">
     <section class="panel"><h2>投稿のしかた</h2>
       ${tg("autoPost", false, "自動投稿", "オンにすると、確認しないまま予定の時間に公開されます。内容の責任はご本人にあります。")}
@@ -1536,7 +2069,7 @@ const CHAT_TOPICS = {
     { id: "strength", why: "「選ばれる理由」の投稿を作るために聞いています", q: "「強み」が空いています。お客様がこむぎと日々を選ぶ理由は何やと思いますか？", hint: "" },
     { id: "update", why: "定期の情報更新（飲食店）", q: "最近の更新を教えてください。", list: ["新しいメニューや季節のメニューは？", "キャンペーンや、お休みしているメニューは？", "最近うれしかったこと・お客様に言われたことは？"], hint: "全部「なし」でも大丈夫です。" },
   ],
-};
+  };
 function appReply(c) {
   const u = kupdates.find(u => u.chat === c.id);
   let why = "カルテに入れました", body = "";
@@ -1757,7 +2290,7 @@ document.addEventListener("click", async e => {
 
 /* ---- 文章エンジン（reelstudio/engine.py と同じ手順をページの中で） ----
    材料をしぼる → 下書き → 機械チェック → 内容チェック → 最大3回書き直し → 料金を差し込む */
-const ENGINE = {"judgment": "", "themes": {"faq": {"label": "よくある質問", "goal": "よくある質問をまとめて、1つずつ短くはっきり答える。", "price": false}, "philosophy": {"label": "想い・理念", "goal": "なぜこの仕事をしているのか、何を大切にしているのかを伝える。", "price": false}, "service_intro": {"label": "サービス紹介", "goal": "ターゲットの悩みに対して、何をお任せできるかを伝える。", "price": true}, "monitor": {"label": "モニター募集", "goal": "実績づくりのためにモニターを募集していることと、条件・料金を伝える。", "price": true}, "customer_voice": {"label": "お客様の声", "goal": "実際にいただいた声・結果を紹介する。", "price": false}, "strength": {"label": "選ばれる理由", "goal": "他ではなく、ここを選ぶ理由を伝える。", "price": false}, "free": {"label": "自由に作る", "goal": "お店が決めたタイトル「{title}」に沿って、材料のうち合うものだけで伝える。合う材料がないことは書かない。", "price": false}}, "maxScene": 20, "maxBody": 450, "maxTags": 5, "overclaim": ["必ず", "絶対", "No.1", "日本一", "業界最安", "100%", "保証します"], "marker": "{{料金}}"};
+const ENGINE = {"judgment": "", "themes": {"faq": {"label": "よくある質問", "goal": "よくある質問をまとめて、1つずつ短くはっきり答える。", "price": false}, "philosophy": {"label": "想い・理念", "goal": "なぜこの仕事をしているのか、何を大切にしているのかを伝える。", "price": false}, "service_intro": {"label": "サービス紹介", "goal": "ターゲットの悩みに対して、何をお任せできるかを伝える。", "price": true}, "monitor": {"label": "モニター募集", "goal": "実績づくりのためにモニターを募集していることと、条件・料金を伝える。", "price": true}, "customer_voice": {"label": "お客様の声", "goal": "実際にいただいた声・結果を紹介する。", "price": false}, "strength": {"label": "選ばれる理由", "goal": "他ではなく、ここを選ぶ理由を伝える。", "price": false}, "free": {"label": "自由に作る", "goal": "お店が決めたタイトル「{title}」に沿って、材料のうち合うものだけで伝える。合う材料がないことは書かない。", "price": false}}, "maxScene": 20, "maxBody": 700, "maxTags": 5, "overclaim": ["必ず", "絶対", "No.1", "日本一", "業界最安", "100%", "保証します"], "marker": "{{料金}}"};
 const MARK = ENGINE.marker;
 const LABEL_KEY = { "想い・理念": "philosophy", "ターゲット": "target", "ターゲットの悩み": "pains", "目指す変化": "goal", "強み": "strengths",
   "実績・お客様の声": "achievements", "お知らせ": "notices", "出していい話": "ok_to_share", "言わないこと": "ng", "撮影のこと": "shooting", "自由に作るで入れたこと": "free_notes", "その他の情報": "other_notes" };
@@ -1903,18 +2436,21 @@ ${ENGINE.judgment}
 # 投稿文の組み立て
 1. 1行目：材料に「ターゲットの悩み」があるときは、その悩みを読む人の言葉で（「」を使ってもよい）。
    悩みが材料にないときは、「」の声で始めず、テーマで伝えることから書き始める。材料にない声や気持ちを作らない。
-2. 答え・核心を短く
-3. 材料にある具体的なことを1〜2つ
-4. やわらかい行動の呼びかけ（締めの案内は自動で付くので書かなくてよい）
-- 1文は短く。2〜3文ごとに空行を入れる。本文は300文字前後まで。
+2. 答え・核心
+3. なぜそう言えるのか（理由）：材料にある理由・考え方・やり方
+4. たとえば（具体）：材料にある具体的なこと・場面・例を1〜3つ
+5. 読む人にとっての意味：どんな人に向いているか・読んだ人がどうなれるか（材料から言えることだけ）
+6. やわらかい行動の呼びかけ（締めの案内は自動で付くので書かなくてよい）
+- 投稿文は「くわしく・深く」。動画は要点だけなので、投稿文で読む人が納得できるところまで書く。結論だけで終わらせない。
+- ただし材料にないことで膨らませない。材料が少ないときは、無理に長くしない。
+- 1文は短く。2〜3文ごとに空行を入れる。本文は500文字前後まで。
 
 # 動画内の文字（場面）
 - 場面の数は3〜10。伝えることの量に合わせて決める。動画の長さは決まっていない（読める時間で決まる）。
   短くするために伝えるべきことを削らない。ただし同じことを繰り返して引き延ばさない。
 - 最初の場面：手を止めさせる一言（問いかけ・共感）。最後の場面：行動の呼びかけ、または余韻。あいだ：伝えることを1場面に1つ。
-- 1つの場面は「見出し→補足」の形にしてもよい（「→」で区切る）。見出しは${ENGINE.maxScene}文字以内、補足は45文字以内。補足には理由・やり方・具体的なことを入れる。
-- 投稿文のいいところ（理由・具体的なこと・読む人の得）を多めに拾う。結論だけに縮めない。投稿文の言葉を活かしてよい。
-  ただし投稿文を全部そのまま並べるのではなく、動画で伝えたいところを選ぶ。動画の文字は投稿文の35%以上にする。
+- 1つの場面は「見出し→補足」の形にしてもよい（「→」で区切る）。見出しは${ENGINE.maxScene}文字以内、補足は25文字くらいまでの短いひとこと。
+- 動画は「つかみと要点」だけをシンプルに。くわしい理由や具体は投稿文に任せる。投稿文の文をそのまま写さず、短く言い換える。
 - 1行で書く。
 
 # ハッシュタグ
@@ -1922,7 +2458,7 @@ ${ENGINE.judgment}
 - 合計${ENGINE.maxTags}個以内。テーマに関係するものだけ。`;
 }
 
-const FAQ_BODY = 600;   // 質問のまとめは長くなるので広げる（engine.py と同じ）
+const FAQ_BODY = 900;   // 質問のまとめは長くなるので広げる（engine.py と同じ）
 const faqCount = mats => mats.filter(m => m.kind === "質問と答え").length;
 const sceneCount = (theme, mats) => { const n = theme === "faq" ? faqCount(mats) : 0; return n > 1 ? n + 2 : null; };   // null：3〜8でAIが決める（themes.scene_count と同じ）
 let genTitle = "";   // 自由に作るときのタイトル（generatePost が入れる）
@@ -1940,8 +2476,8 @@ ${matsText(mats)}
   const n = faqCount(mats);
   if (theme === "faq" && n > 1) text += `
 ※よくある質問${n}つをまとめた投稿です。
-- 投稿文：最初に「よくいただく質問をまとめました」のように一言。そのあと質問ごとに「Q.」「A.」で短く答え、質問の間は空行。最後にやわらかい呼びかけ。本文は${FAQ_BODY}文字以内。
-- 動画内の文字は${n + 2}場面：場面1は「よくある質問」とわかる一言、場面2〜${n + 1}は質問1つずつ「質問を短く→答えを短く→どうするか」の形（例：パソコン苦手でも？→大丈夫です→スマホだけでもご相談OKです）。3つ目は答えの理由ややり方を材料から、45文字以内。最後は呼びかけ。
+- 投稿文：最初に「よくいただく質問をまとめました」のように一言。そのあと質問ごとに「Q.」「A.」で答える。答えは結論のあとに、材料にある理由・やり方・具体を2〜3文で（読む人が安心できるところまで）。質問の間は空行。最後にやわらかい呼びかけ。本文は${FAQ_BODY}文字以内。
+- 動画内の文字は${n + 2}場面：場面1は「よくある質問」とわかる一言、場面2〜${n + 1}は質問1つずつ「質問を短く→答えを短く」の形（例：パソコン苦手でも？→大丈夫です）。くわしい説明は投稿文に任せる。最後は呼びかけ。
 `;
   if (feedback.length) text += "\n【前回の下書きの直すところ】\n" + feedback.map(p => `- ${p}`).join("\n") + "\n上の点を直して、もう一度書いてください。";
   return text;
@@ -1993,7 +2529,7 @@ function checkDraftJs(d, K, allowsPrice, ids, need = 3, maxBody = ENGINE.maxBody
   const P = [], scenes = d.scenes, body = d.caption_body, tags = d.hashtags;
   const ai = [...scenes, body, ...tags].join("\n");
   const sc = scenes.reduce((n, x) => n + x.replace(/→/g, "").length, 0);
-  if (body.length > 150 && sc < body.length * 0.35) P.push(`動画の文字が少なすぎます（投稿文の${Math.floor(sc * 100 / body.length)}%）。結論だけに縮めず、投稿文のいいところ（理由・具体的なこと・読む人の得）をもっと場面に入れてください。`);
+  // 動画の文字の量のチェック（投稿文の35%以上）は 2026-11-08 にやめた（動画はシンプル、投稿文は詳しく。checks.py と同じ）
   // 場面の数と1場面の文字数は、書き直しの理由にしない（checks.py と同じ。長い文字は動画で折り返し、多すぎる場面は tidyScenes でまとめる）
   if (body.split(MARK).join("").length > maxBody) P.push(`投稿文が長すぎます。${maxBody}文字以内にしてください。`);
   if (PRICE_RE.test(ai.split(MARK).join(""))) P.push(`料金・割引の数字を書かないでください。料金を入れる場所には ${MARK} とだけ書いてください。`);
@@ -2043,7 +2579,7 @@ function reviewProblemsJs(r) {
 /* もう1本作るときの「ここを直して」（engine.py の fix_block と同じ。2026-11-03 真由美さん） */
 function fixBlock(request, prev) {
   if (!(request || "").trim()) return "";
-  const pv = prev ? `\n【前に作った1本】\n動画内の文字：${(prev.scenes || []).join(" / ")}\n投稿文：\n${prev.caption || ""}\n` : "";
+  const pv = prev ? `\n【前に作った1本】\n動画内の文字：${(prev.scenes || []).map(plainScene).join(" / ")}\n投稿文：\n${prev.caption || ""}\n` : "";
   return `${pv}
 【お店から：前の1本で直してほしいこと】
 ${request.trim()}
@@ -2080,8 +2616,8 @@ ${matsText(mats)}
     const raw = await sample.json(system + "\n\n" + userPromptJs(theme, mats, feedback) + fixBlock(opts.fix, opts.prev) + "\n\n" + WRITE_FORMAT, { cache: false });
     draft = {
       plan: raw && typeof raw.plan === "object" && raw.plan ? raw.plan : {},
-      scenes: (Array.isArray(raw?.scenes) ? raw.scenes : []).map(String),
-      caption_body: String(raw?.caption_body || ""),
+      scenes: (Array.isArray(raw?.scenes) ? raw.scenes : []).map(x => String(x).replace(/<br\s*\/?>/gi, "\n")),
+      caption_body: String(raw?.caption_body || "").replace(/<br\s*\/?>/gi, "\n"),   // AIがときどき改行を <br> と書く（engine.py と同じ）
       hashtags: [...new Set([...K.hashtags, ...(Array.isArray(raw?.hashtags) ? raw.hashtags.map(String) : [])])],
       used_material_ids: (Array.isArray(raw?.used_material_ids) ? raw.used_material_ids : []).map(String),
     };
@@ -2229,10 +2765,44 @@ document.addEventListener("change", async e => {
     const r = await assets.upload(file);
     await setSlot(postId, fmt, shot, { asset: r.id, kind: r.contentType.startsWith("video") ? "video" : "image" });
   } catch (err) {
-    const msg = { too_large: "20MBより大きいので上げられません。短く撮るか、写真にしてください。", unsupported_type: "この形式は上げられません（写真はJPEG・PNG、動画はMP4）。", not_granted: "上げる許可がありません。" }[err && err.code] || "上げられませんでした。もう一度試してください。";
+    const msg = { too_large: upMsg(err, ""), unsupported_type: "この形式は上げられません（写真はJPEG・PNG、動画はMP4）。", not_granted: "上げる許可がありません。" }[err && err.code] || "上げられませんでした。もう一度試してください。";
     const el = document.getElementById(`up-${fmt}-${shot}`); if (el) el.textContent = msg;
   }
 });
+/* 一部の言葉だけ大きく（2026-11-08 真由美さん：「よくある質問」だけ大きく）。文字の中に《+8:よくある質問》と入る（+8 は 8px 大きく）。
+   《》を消すと元の大きさ。動画・絵コンテ・画面を見ながら直すで同じに出る。読み上げ・長さ・AIに渡すときは《》を外す */
+/* 追加（2026-11-08 真由美さん：選んだ所の行間・字間も）。《s+8,h-0.1,k-0.02:…》＝ s 大きさ(px)・h 行間・k 字間(em)。大きさだけのときは前と同じ《+8:…》 */
+const SPAN_RE = /《([shk0-9+\-.,]+):([^》]*)》/g;
+const plainScene = t => String(t || "").replace(SPAN_RE, "$2");
+function specParse(x) { if (/^[+-]\d+$/.test(x)) return { s: Number(x) }; const o = {}; String(x).split(",").forEach(p => { const m = p.match(/^([shk])([+-][\d.]+)$/); if (m) o[m[1]] = Number(m[2]); }); return o; }
+function specFmt(o) { const sg = n => (n > 0 ? "+" : "") + n; const ks = ["s", "h", "k"].filter(k => o[k]);
+  if (!ks.length) return ""; if (ks.length === 1 && ks[0] === "s") return sg(o.s); return ks.map(k => k + sg(Math.round(o[k] * 100) / 100)).join(","); }
+function spanParse(t) { const marks = []; let plain = "", k = 0, m; SPAN_RE.lastIndex = 0;
+  while ((m = SPAN_RE.exec(t))) { for (const c of t.slice(k, m.index)) { plain += c; marks.push(null); } const sp = specParse(m[1]); for (const c of m[2]) { plain += c; marks.push(sp); } k = m.index + m[0].length; }
+  for (const c of t.slice(k)) { plain += c; marks.push(null); } return { plain, marks }; }
+const LHrole = role => (LH_BASE[role] || 1.35) + (((TUNE().roles || {})[role] || {}).lh || 0);
+const LSrole = role => (LS_BASE[role] || 0) + (((TUNE().roles || {})[role] || {}).ls || 0);
+/* 折り返し（linesFn は《》を外した文字で行を決める）→ 行ごとに {html, h}。大きさ・字間を変えた所は <span> で囲む。h はその行の行間（足す分） */
+function richLines(t, linesFn, role) {
+  const { plain, marks } = spanParse(t);
+  // 「\n」で分けた k 行目の、ふつうの文字にくらべた幅の割合（小さくした所は狭く、大きくした所は広く数える）→ 小さくして入るなら1行に
+  const F = role && ROLE_INFO[role] ? (ROLE_INFO[role][2] || 96) + ((((TUNE().roles || {})[role]) || {}).size || 0) : 96, L = role ? LSrole(role) : 0;
+  const ratios = []; { let k = 0, sum = 0, n = 0; for (let i = 0; i <= plain.length; i++) { if (i === plain.length || plain[i] === "\n") { ratios[k++] = n ? sum / n : 1; sum = 0; n = 0; continue; }
+    const mk = marks[i]; sum += mk ? ((F + (mk.s || 0)) / F) * ((1 + L + (mk.k || 0)) / (1 + L)) : 1; n++; } }
+  const ratio = k => ratios[k] || 1;
+  const out = linesFn(plain, ratio), res = [];
+  let pi = 0;
+  for (const line of out) { let html = "", cur = null, buf = "", lh = 0;
+    const flush = () => { if (!buf) return; const st = cur ? [cur.s ? `font-size:calc(1em + ${cur.s}px)` : "", cur.k ? `letter-spacing:${(LSrole(role) + cur.k).toFixed(2)}em` : ""].filter(Boolean).join(";") : "";
+      html += st ? `<span class="an-big" style="${st}">${esc(buf)}</span>` : esc(buf); buf = ""; };
+    for (const c of line) { while (pi < plain.length && plain[pi] !== c && /\s/.test(plain[pi])) pi++;
+      const mk = plain[pi] === c ? marks[pi++] : null; if (mk && mk.h && !lh) lh = mk.h;
+      if (JSON.stringify(mk) !== JSON.stringify(cur)) { flush(); cur = mk; } buf += c; }
+    flush(); res.push({ html, h: lh });
+    while (pi < plain.length && /\s/.test(plain[pi])) pi++; }
+  return res;
+}
+const lhStyle = (role, h) => h ? `;line-height:${Math.max(0.8, LHrole(role) + h).toFixed(2)}` : "";
 /* reelstudio/video.py の _wrap と同じ：句読点 → はがをも → その他の助詞 の順で、真ん中に近いところで2行に */
 /* 自然なところで折り返す（reelstudio/video.py の _wrap と同じ。3行以上にもなる） */
 function wrapJp(text, per) {
@@ -2282,7 +2852,7 @@ function animTimeline(scenes, durations = {}) {
   QA_AT = QA_AT_OF(TUNE());
   let t = 0;
   return scenes.map((x, i) => {
-    x = x.replace(/\n/g, "");
+    x = plainScene(x).replace(/\n/g, "");
     const kind = i === 0 ? "title" : x.includes("→") ? "qa" : "line";
     const parts = x.split("→").map(y => y.trim());
     const d = kind === "qa" ? sceneSec(parts.length > 2 ? QA_AT.detail : QA_AT.a, parts[parts.length - 1], 3)
@@ -2294,7 +2864,7 @@ const opEdAuto = theme => theme === "philosophy";   // お店のCMのような�
 /* OP・EDの選び方：おまかせ／両方／OPだけ／EDだけ／なし。中身の長さはそのまま、OP・EDの分だけ動画が長くなる */
 const OP_CHOICES = { auto: "おまかせ", both: "OPとED", op: "OPだけ", ed: "EDだけ", none: "つけない" };
 function opEdOf(p) {
-  const raw = styleOf(p.id).op || "auto", m = { on: "both", off: "none" }[raw] || raw;
+  const raw = styleOf(p.id).op || p.op || "auto", m = { on: "both", off: "none" }[raw] || raw;   // p.op：構成のときに選んだもの
   const mode = m === "auto" ? (opEdAuto(p.theme) ? "both" : "none") : m;
   return { choice: m, op: mode === "both" || mode === "op", ed: mode === "both" || mode === "ed" };
 }
@@ -2319,11 +2889,12 @@ function assetsFor(shop) {
 }
 /* 動画を作る画面で、この投稿に使う絵・背景を選ぶ（post_styles の cast：{title, qa, end, bg} にアセットのid／"none"／なし＝おまかせ） */
 let castNow = {};
+const castIds = v => String(v || "").split(",").filter(x => x && x !== "none");   // 本文の絵は何枚でも（2026-11-16 真由美さん："id1,id2" で残す。場面ごとに順に使う）
 const CAST_SLOTS = [["title", "chara", "タイトルの絵"], ["qa", "chara", "本文の絵"], ["end", "chara", "締めの絵"], ["bg", "bg", "背景"]];
 const pickAsset = (shop, kind, scene, n = 0) => {
   const key = kind === "bg" ? "bg" : scene, ov = castNow[key];
   if (ov === "none") return null;
-  if (ov) { const a = assetsFor(shop).find(x => x.id === ov); if (a) return a; }
+  if (ov) { const ids = castIds(ov), a = ids.length && assetsFor(shop).find(x => x.id === ids[n % ids.length]); if (a) return a; }
   // 主に使う素材：キャラクターは場面で使い分け（タイトル＝1枚目・締め＝最後・本文は順に）、壁紙は動画ごとに変える
   if (kind === "bg") { const bgs = mainList(shop, "bgs"); if (bgs.length) return bgs[hashOf(castPostId) % bgs.length]; }
   else { const cs = mainList(shop, "charas");
@@ -2361,7 +2932,7 @@ document.addEventListener("change", async e => {
     const st = $("#baStatus"); if (st) st.textContent = "上げています…";
     try { const r = await assets.upload(t.files[0]);
       await db.collection("brand_assets").doc(`${state.shop}__u${Date.now()}`).set({ shop: state.shop, asset: r.id, kind: "chara", scenes: ["qa"], note: "", at: new Date().toISOString() });
-    } catch (err) { if (st) st.textContent = "上げられませんでした。写真の形式（JPEG・PNG・WebP）か大きさを確かめてください。"; }
+    } catch (err) { if (st) st.textContent = upMsg(err, "上げられませんでした。写真の形式（JPEG・PNG・WebP）か大きさを確かめてください。"); }
   }
 });
 document.addEventListener("click", e => { const b = e.target.closest("[data-ba-off]"); if (!b) return;
@@ -2371,8 +2942,11 @@ function animMarkup(p, shopName, yz) {
   shopName = shopName.replace(/（.*?）|\(.*?\)/g, "").trim();   // ロゴは屋号だけ（「YOROZU（萬）」→「YOROZU」）
   const tl = animTimeline(p.scenes, p.durations || styleOf(p.id).durations || {}), qaTotal = tl.filter(x => x.kind === "qa").length;   // 「→」のある場面：質問はQ番号つき、ほかは見出し＋補足のカード
   // 改行は、お店が入れた改行（\n）を優先。入れていない行だけ自然なところで折り返す
-  const lines = (t, n) => t.split("\n").map(l => wrapJp(l.trim(), n)).join("\n").split("\n").map(esc).join("<br>");
-  castNow = styleOf(p.id).cast || {}; castPostId = p.id;
+  // 行間を変えた行があるときは、1行ずつ箱にして行ごとの行間を効かせる（pre は1行目の前に入れる。例：Q.）
+  const lines = (t, n, role, pre = "") => { const ls = richLines(t, (q, ratio) => q.split("\n").map((l, k) => wrapJp(l.trim(), Math.max(4, Math.floor(n / ratio(k))))).join("\n").split("\n"), role);
+    if (!ls.some(l => l.h)) return pre + ls.map(l => l.html).join("<br>");
+    return ls.map((l, j) => `<span style="display:block${lhStyle(role, l.h)}">${j ? "" : pre}${l.html}</span>`).join(""); };
+  castNow = styleOf(p.id).cast || p.cast || {}; castPostId = p.id;   // p.cast：構成（下書き）のときに②で選んだ絵
   const shop = state.shop, bgOf = sc => pickAsset(shop, "bg", sc);
   const img = (a, cls, style, attrs = "") => a ? `<img class="${cls}" src="${esc(a.src)}"${attrs} style="${style}" alt="">` : "";
   const wash = (k, sc = "qa") => bgOf(sc) ? `<div class="an-paint" style="background-image:url('${bgOf(sc).src}');background-position:${["8%", "52%", "92%", "30%"][k % 4]} 50%"></div>`
@@ -2381,12 +2955,12 @@ function animMarkup(p, shopName, yz) {
   const R = (role, i, part) => ` data-role="${role}" data-scene="${i}"${part != null ? ` data-part="${part}"` : ""}`;
   const RS = role => roleStyle(role);
   // 1行に入る文字数は、その文字の大きさから決める（カードの中は 792px、カードの外は 840px）
-  const per = (role, width = 792) => { const info = ROLE_INFO[role], r = (TUNE().roles || {})[role] || {}; return Math.max(4, Math.floor(width / (info[2] + (r.size || 0)))); };
-  let qn = 0;
+  const per = (role, width = 792) => { const info = ROLE_INFO[role], r = (TUNE().roles || {})[role] || {}; return Math.max(4, Math.floor(boxW(role, width) / (info[2] + (r.size || 0)))); };
+  let qn = 0, ln = 0;
   const parts = tl.map(({ kind, t0 }, i) => {
     const D = x => `animation-delay:${(t0 + x).toFixed(2)}s`, text = p.scenes[i];
     if (kind === "title") {
-      const body = (text.includes("\n") ? text.split("\n") : text.split(/(?<=、)/)).filter(Boolean).map((x, j) => `<span class="an-up" style="${D(0.4 + j * 0.2)}">${esc(x)}</span>`).join("");
+      const body = richLines(text.replace(/→/g, "\n"), q => (q.includes("\n") ? q.split("\n") : q.split(/(?<=、)/)).filter(Boolean), "title").map((x, j) => `<span class="an-up" style="${D(0.4 + j * 0.2)}${lhStyle("title", x.h)}">${x.html}</span>`).join("");   // タイトルの「見出し→補足」は2行に（→ をそのまま出さない）
       return `<section class="an-sc" style="z-index:${i};${D(0)}">${wash(0, "title")}<div class="an-safe an-top"><div class="an-badge an-pop"${R("badge", i)} style="${D(0.2)};${RS("badge")}">${p.theme === "faq" ? "Q&amp;A" : "萬"}</div>
         <h1 class="an-head"${R("title", i)} style="${RS("title")}">${body}</h1><div class="an-logo an-up"${R("logo", i)} style="${D(0.8)};${RS("logo")}">${esc(shopName)}</div></div>${img(pickAsset(shop, "chara", "title"), "an-chara an-up", `height:${Math.round(820 * TUNE().chara / 100)}px;right:40px;bottom:120px;${D(0.6)};${RS("chara-title")}`, R("chara-title", i))}</section>`;
     }
@@ -2394,49 +2968,89 @@ function animMarkup(p, shopName, yz) {
       qn++; const [h, detail, more] = text.split("→").map(x => x.trim());
       return `<section class="an-sc" style="z-index:${i};${D(0)}">${wash(qn)}<div class="an-safe">
         <div class="an-card an-in"${R("card", i)} style="${D(0.15)};${RS("card")}">${img(pickAsset(shop, "chara", "qa", qn - 1), "an-perch an-up", `${D(0.5)};${RS("chara-qa")}`, R("chara-qa", i))}
-        <div class="an-a an-pop"${R("a", i, 0)} style="${D(QA_AT.q)};${RS("a")}"><i class="an-mark" style="${D(QA_AT.q + 0.15)}"></i><span>${lines(h, per("a"))}</span></div>
-        ${detail ? `<div class="an-detail an-up"${R("detail", i, 1)} style="${D(QA_AT.a)};${RS("detail")}">${lines([detail, more].filter(Boolean).join(" "), per("detail"))}</div>` : ""}</div></div></section>`;
+        <div class="an-a an-pop"${R("a", i, 0)} style="${D(QA_AT.q)};${RS("a")}"><i class="an-mark" style="${D(QA_AT.q + 0.15)}"></i><span>${lines(h, per("a"), "a")}</span></div>
+        ${detail ? `<div class="an-detail an-up"${R("detail", i, 1)} style="${D(QA_AT.a)};${RS("detail")}">${lines([detail, more].filter(Boolean).join(" "), per("detail"), "detail")}</div>` : ""}</div></div></section>`;
     }
     if (kind === "qa") {
       qn++; const [q, a, detail] = text.split("→").map(x => x.trim());
       return `<section class="an-sc" style="z-index:${i};${D(0)}">${wash(qn)}<div class="an-safe"><div class="an-count an-up"${R("count", i)} style="${D(0.2)};${RS("count")}">Q${qn} <span>/ ${qaTotal}</span></div>
         <div class="an-card an-in"${R("card", i)} style="${D(0.15)};${RS("card")}">${img(pickAsset(shop, "chara", "qa", qn - 1), "an-perch an-up", `${D(0.5)};${RS("chara-qa")}`, R("chara-qa", i))}
-        <div class="an-q an-up"${R("q", i, 0)} style="${D(QA_AT.q)};${RS("q")}"><b>Q.</b> ${lines(q, per("q") - 2)}</div>
-        <div class="an-a an-pop"${R("a", i, 1)} style="${D(QA_AT.a)};${RS("a")}"><i class="an-mark" style="${D(QA_AT.a + 0.15)}"></i><span>${lines(a || "", per("a"))}</span></div>
-        ${detail ? `<div class="an-detail an-up"${R("detail", i, 2)} style="${D(QA_AT.detail)};${RS("detail")}">${lines(detail, per("detail"))}</div>` : ""}</div></div></section>`;
+        <div class="an-q an-up"${R("q", i, 0)} style="${D(QA_AT.q)};${RS("q")}">${lines(q, per("q") - 2, "q", "<b>Q.</b> ")}</div>
+        <div class="an-a an-pop"${R("a", i, 1)} style="${D(QA_AT.a)};${RS("a")}"><i class="an-mark" style="${D(QA_AT.a + 0.15)}"></i><span>${lines(a || "", per("a"), "a")}</span></div>
+        ${detail ? `<div class="an-detail an-up"${R("detail", i, 2)} style="${D(QA_AT.detail)};${RS("detail")}">${lines(detail, per("detail"), "detail")}</div>` : ""}</div></div></section>`;
     }
-    const body = text.split("\n").map(l => wrapJp(l.trim(), per(i === tl.length - 1 ? "cta" : "line", 840))).join("\n").split("\n").map((x, j) => `<span class="an-up" style="${D(0.35 + j * 0.2)}">${esc(x)}</span>`).join("");
+    const lrole = i === tl.length - 1 ? "cta" : "line";
+    const look = i === tl.length - 1 ? null : lineLook(text, ln);   // 場面の型（2026-11-16 真由美さん：シンプルすぎる → 中身に合わせて見せ方を変える）
+    if (look && look.kind !== "plain") {
+      const lineChara = (ln++, look.kind === "big" ? "" : img(pickAsset(shop, "chara", "qa", qn + ln - 1), `an-chara an-line ${ln % 2 ? "an-line-r" : "an-line-l"} an-up`, `${D(0.6)};${RS("chara-line")}`, R("chara-line", i)));
+      const wl = (t, w, d0) => wrapJp(t, w).split("\n").map((x, j) => `<span class="an-up" style="${D(d0 + j * 0.15)}">${esc(x)}</span>`).join("");
+      const inner = look.kind === "num" ? `${look.pre ? `<span class="an-num-sub">${wl(look.pre, 13, 0.3)}</span>` : ""}<span class="an-num an-pop" style="${D(0.45)}">${esc(look.num)}<small>${esc(look.unit)}</small></span>${look.post ? `<span class="an-num-sub">${wl(look.post, 13, 0.75)}</span>` : ""}`
+        : look.kind === "list" ? `${look.head ? `<span class="an-list-head an-up" style="${D(0.3)}">${esc(look.head)}</span>` : ""}<span class="an-list">${look.items.map((x, j) => `<span class="an-li an-slide" style="${D(0.5 + j * 0.3)}"><i>✓</i>${esc(x)}</span>`).join("")}</span>`
+        : look.kind === "big" ? `<span class="an-big an-zoomin" style="${D(0.3)}"><i class="an-mark" style="${D(0.8)}"></i><span>${esc(look.text)}</span></span>`
+        : `<span class="an-ribbon" style="${D(0.2)}"></span>${richLines(text, (q, ratio) => q.split("\n").map((l, k) => wrapJp(l.trim(), Math.max(4, Math.floor(per("line", 840) / ratio(k))))).join("\n").split("\n"), "line").map((x, j) => `<span class="an-up" style="${D(0.4 + j * 0.2)}${lhStyle("line", x.h)}">${x.html}</span>`).join("")}`;
+      return `<section class="an-sc an-t-${look.tr}" style="z-index:${i};${D(0)}">${wash(i) + lineChara}
+      <div class="an-safe"><h2 class="an-head an-look-${look.kind}"${R("line", i)} style="${RS("line")}">${inner}</h2></div></section>`;
+    }
+    const body = richLines(text, (q, ratio) => q.split("\n").map((l, k) => wrapJp(l.trim(), Math.max(4, Math.floor(per(lrole, 840) / ratio(k))))).join("\n").split("\n"), lrole).map((x, j) => `<span class="an-up" style="${D(0.35 + j * 0.2)}${lhStyle(lrole, x.h)}">${x.html}</span>`).join("");
     const last = i === tl.length - 1;
-    return `<section class="an-sc ${last ? "an-foot" : ""}" style="z-index:${i};${D(0)}">${last ? img(pickAsset(shop, "chara", "end"), "an-chara an-run", `${D(0.1)};${RS("chara-end")}`, R("chara-end", i)) + (bgOf("end") ? wash(i, "end") : "") : wash(i)}
+    const lineChara = last ? "" : (ln++, img(pickAsset(shop, "chara", "qa", qn + ln - 1), `an-chara an-line ${ln % 2 ? "an-line-r" : "an-line-l"} an-up`, `${D(0.6)};${RS("chara-line")}`, R("chara-line", i)));   // 文字だけの場面にも本文の絵（左右かわりばんこ）
+    return `<section class="an-sc ${last ? "an-foot" : ""}" style="z-index:${i};${D(0)}">${last ? img(pickAsset(shop, "chara", "end"), "an-chara an-run", `${D(0.1)};${RS("chara-end")}`, R("chara-end", i)) + (bgOf("end") ? wash(i, "end") : "") : wash(i) + lineChara}
       <div class="an-safe"><h2 class="an-head"${R(last ? "cta" : "line", i)} style="${RS(last ? "cta" : "line")}">${body}</h2>${last ? `<div class="an-up" style="${D(0.9)}"><div class="an-footer"${R("footer", i)} style="${RS("footer")}"><span class="an-kanji">${yz ? "萬" : esc(shopName.slice(0, 1))}</span><span class="an-name">${esc(shopName)}</span></div></div>` : ""}</div></section>`;
   });
   const end = tl.length ? tl[tl.length - 1].t0 + tl[tl.length - 1].d : 0;
   return { html: parts.join(""), total: end + 0.4 };
 }
+/* 文字だけの場面の型（2026-11-16 真由美さん：できた動画がシンプルすぎる）。中身から選ぶ（AIは使わない）：
+   num 数字を大きく（3つ・10年・98% など）／list 並べる（「・」で2つ以上）／big ひとことを大きく（12文字まで）／ribbon 帯の上に文字（3場面に1回）／plain 今までどおり。
+   お店が大きさ・行間を変えた文字（《》）はそのまま（plain）。場面のつなぎは fade・slide・zoom・wipe を順に。まだ：animation.py にも写す */
+const LOOK_TR = ["slide", "zoom", "wipe", "fade"];
+function lineLook(text, k) {
+  const raw = String(text || ""), t = plainScene(raw).replace(/\n/g, "").trim(), tr = LOOK_TR[k % LOOK_TR.length];
+  if (!t || raw.includes("《")) return { kind: "plain", tr };
+  const parts = t.split(/[：:]/), head = parts.length > 1 ? parts[0].trim() : "", rest = parts.length > 1 ? parts.slice(1).join("：") : t;
+  const items = rest.split(/[・／]/).map(x => x.trim().replace(/[。、]$/, "")).filter(Boolean);
+  if (items.length >= 2 && items.length <= 5 && items.every(x => x.length <= 14) && head.length <= 16) return { kind: "list", head, items, tr };
+  const m = t.length <= 34 && t.match(/(\d[\d,.]*)\s*(年|か月|ヶ月|カ月|%|％|つ|個|人|件|名|分|時間|日|回|種類|歳|円|倍|社|店舗|本|枚|cm|mm|kg|g)/);
+  if (m) return { kind: "num", pre: t.slice(0, m.index).trim(), num: m[1], unit: m[2], post: t.slice(m.index + m[0].length).trim(), tr };
+  if (t.length <= 12) return { kind: "big", text: t, tr };
+  if (k % 3 === 1) return { kind: "ribbon", tr };
+  return { kind: "plain", tr };
+}
 /* 画面を見ながら直す（イラストレーターのように、文字や絵をクリックして、文字・大きさ・位置を直す） */
 const ROLE_INFO = {
   title: ["タイトルの文字", "text", 96], line: ["文字", "text", 96], cta: ["締めの文字", "text", 96], q: ["質問", "text", 56], a: ["答え", "text", 96],
   detail: ["理由・どうするか", "text", 56], logo: ["屋号", "move", 42], count: ["番号（Q1 / 3）", "move", 56], card: ["白いカード", "move"], badge: ["丸いマーク", "scale"],
-  footer: ["締めのロゴ", "scale"], "chara-title": ["キャラクター（タイトル）", "scale"], "chara-qa": ["キャラクター（カードの上）", "scale"], "chara-end": ["キャラクター（締め）", "scale"],
+  footer: ["締めのロゴ", "scale"], "chara-title": ["キャラクター（タイトル）", "scale"], "chara-qa": ["キャラクター（カードの上）", "scale"], "chara-end": ["キャラクター（締め）", "scale"], "chara-line": ["本文の絵", "scale"],
 };
+/* 行間・字間（2026-11-08 真由美さん：行間を詰めたい）。はじめの数字（CSS と同じ）に、お店が足し引きした分を足す。アプリ全体の基本（roles の lh・ls） */
+const LH_BASE = { title: 1.35, line: 1.35, cta: 1.35, q: 1.6, a: 1.35, detail: 1.6 }, LS_BASE = { title: .06, line: .06, cta: .06, q: 0, a: 0, detail: 0 };
+/* 箱の幅（2026-11-08 真由美さん：文字の箱の幅を自由に広く）。roles の w（足す px）。アプリ全体の基本。白いカードを広げると、中の文字の箱も広がる */
+const IN_CARD = { q: 1, a: 1, detail: 1 }, W_ROLES = { title: 1, line: 1, cta: 1, q: 1, a: 1, detail: 1, card: 1 };
+const roleW = role => (((TUNE().roles || {})[role]) || {}).w || 0;
+const boxW = (role, base) => base + roleW(role) + (IN_CARD[role] ? roleW("card") : 0);
 function roleStyle(role) {
   const r = (TUNE().roles || {})[role]; if (!r) return "";
   const info = ROLE_INFO[role] || [];
-  return [r.z != null ? `position:${["chara-title", "chara-end", "chara-qa"].includes(role) ? "absolute" : "relative"};z-index:${r.z}` : "",
+  return [r.z != null ? `position:${["chara-title", "chara-end", "chara-qa", "chara-line"].includes(role) ? "absolute" : "relative"};z-index:${r.z}` : "",
     (r.dx || r.dy) ? `translate:${r.dx || 0}px ${r.dy || 0}px` : "", r.size && info[1] === "text" ? `font-size:${info[2] + r.size}px` : "",
-    r.size && info[1] !== "text" ? `scale:${1 + r.size / 100}` : ""].filter(Boolean).join(";");
+    r.size && info[1] !== "text" ? `scale:${1 + r.size / 100}` : "",
+    r.lh && LH_BASE[role] ? `line-height:${(LH_BASE[role] + r.lh).toFixed(2)}` : "",
+    r.w && role === "card" ? `width:calc(100% + ${r.w}px);flex:none` : "", r.w && W_ROLES[role] && role !== "card" ? `width:${boxW(role, IN_CARD[role] ? 792 : 840)}px;max-width:none;flex:none` : "", r.ls && LH_BASE[role] ? `letter-spacing:${(LS_BASE[role] + r.ls).toFixed(2)}em` : ""].filter(Boolean).join(";");
 }
 let ved = null;   // { post, scene, role, part, scenes（直している文字）, roles（直している位置・大きさ）, bg }
-function openVed(p) { const T = TUNE(); ved = { post: p.id, scene: 0, role: "", scenes: [...p.scenes], roles: JSON.parse(JSON.stringify(T.roles || {})), bg: T.bg, durations: { ...(styleOf(p.id).durations || {}) } }; drawVed(); }
+/* 動作の記録（2026-11-08：真由美さんの画面で、直した文字が保存に入らない件を調べた）。db の debug_log に残す。お試し版では残さない */
+const DLOG_ON = false;   // 原因が分かったので止めた（2026-11-08）。また調べるときは true に
+const dlog = (kind, data) => { try { if (!DLOG_ON || !db || window.__demoLog) return; db.collection("debug_log").add({ kind, data: JSON.parse(JSON.stringify(data || {})), at: new Date().toISOString(), ver: "v68", ua: navigator.userAgent.slice(0, 120) }); } catch (e) {} };
+function openVed(p) { dlog("ved-open", { post: p.id, scenes: p.scenes }); const T = TUNE(); ved = { post: p.id, scene: 0, role: "", scenes: [...p.scenes], roles: JSON.parse(JSON.stringify(T.roles || {})), bg: T.bg, durations: { ...(styleOf(p.id).durations || {}) } }; drawVed(); }
 const vedMobile = () => matchMedia("(max-width: 720px)").matches;
 function vedStageHtml() {
-  const raw = shopPosts().find(x => x.id === ved.post);
+  const raw = findPost(ved.post);
   const p = { ...postNow(raw), scenes: ved.scenes, durations: ved.durations };
   const saved = tuneDoc; tuneDoc = { ...(tuneDoc || {}), roles: ved.roles, bg: ved.bg };   // 直している途中の数字で描く
   const { html } = animMarkup(p, karteNow(state.shop).name, state.shop === "yorozu");
   tuneDoc = saved;
   const secs = html.split(/(?=<section )/);
-  return `<div class="an-stage ved-stage an-static" style="--an-bg:${ved.bg / 100}">${(secs[ved.scene] || "").replace("an-sc", "an-sc ved-sc")}</div>`;
+  return `<div class="an-stage ved-stage an-static" style="--an-bg:${ved.bg / 100};--an-head:${TUNE().head}px;--an-body:${TUNE().body}px;--an-chara:${TUNE().chara / 100}${karteNow(state.shop).subColor ? `;--an-sub:${esc(karteNow(state.shop).subColor)}` : ""}">${(secs[ved.scene] || "").replace("an-sc", "an-sc ved-sc")}</div>`;
 }
 /* 画面だけ描き直す（文字を打っている途中でも、入力欄やキーボードを閉じない） */
 function vedFit() {
@@ -2455,14 +3069,21 @@ function vedViewport() {
 if (window.visualViewport) { visualViewport.addEventListener("resize", vedViewport); visualViewport.addEventListener("scroll", vedViewport); }
 addEventListener("resize", () => { if (ved) drawVed(); });
 /* スマホ用：Photoshop のスマホ版のように、画面を大きく・道具は下に1段ずつ */
+const wLabel = r => r.w ? `${r.w > 0 ? "広げた" : "狭めた"}（${r.w > 0 ? "+" : ""}${r.w}px）` : "はじめのまま";
+const lhLabel = r => r.lh ? `${r.lh < 0 ? "詰めた" : "広げた"}（${(LH_BASE[ved.role] + r.lh).toFixed(2)}）` : "はじめのまま";
+const lsLabel = r => r.ls ? `${r.ls < 0 ? "詰めた" : "広げた"}（${(LS_BASE[ved.role] + r.ls).toFixed(2)}）` : "はじめのまま";
 function vedMobileHtml(labels, tlv, info, r, textOf) {
-  const tools = info ? [info[1] === "text" ? ["text", "文字"] : null, ["size", "大きさ"], ["pos", "位置"], ["z", "重なり"]].filter(Boolean) : [["dur", "長さ"], ["bg", "背景"]];
+  const sp = LH_BASE[ved.role] != null;
+  const tools = info ? [info[1] === "text" ? ["text", "文字"] : null, ["size", "大きさ"], W_ROLES[ved.role] ? ["w", "幅"] : null, sp ? ["lh", "行間"] : null, sp ? ["ls", "字間"] : null, ["pos", "位置"], ["z", "重なり"]].filter(Boolean) : [["dur", "長さ"], ["bg", "背景"]];
   const tool = tools.some(t => t[0] === ved.tool) ? ved.tool : tools[0][0];
   const B = (attr, label, extra = "") => `<button class="btn ghost small" type="button" ${attr} ${extra}>${label}</button>`;
   const body = {
-    text: `<textarea id="vedText" rows="2" aria-label="文字">${esc(textOf())}</textarea><small class="muted">Enterで改行。この投稿だけ直ります</small>`,
+    text: `<textarea id="vedText" rows="2" aria-label="文字">${esc(textOf())}</textarea><small class="muted">Enterで改行。この投稿だけ直ります</small><div class="ved-row ved-span"><span class="small">なぞった所だけ大きさを変える</span><button class="btn ghost small" type="button" data-ved-span="-1">A−</button><button class="btn ghost small" type="button" data-ved-span="1">A＋</button></div><div class="ved-row ved-span"><span class="small">行間</span><button class="btn ghost small" type="button" data-ved-span-p="h:-1">詰める</button><button class="btn ghost small" type="button" data-ved-span-p="h:1">広げる</button><span class="small">字間</span><button class="btn ghost small" type="button" data-ved-span-p="k:-1">詰める</button><button class="btn ghost small" type="button" data-ved-span-p="k:1">広げる</button></div><small class="muted">文字を指でなぞって選んでから A＋（大きく）・A−（小さく）。押すたびに少しずつ変わります（《》の中が変わる所。《》を消すと元に戻ります）</small>`,
     size: `<div class="ved-row">${B('data-ved-size="-1"', info && info[1] === "text" ? "A−" : "小さく")}${B('data-ved-size="1"', info && info[1] === "text" ? "A＋" : "大きく")}<small class="muted">${r.size ? (info[1] === "text" ? `${info[2] + r.size}px` : `${100 + r.size}%`) : "はじめのまま"}</small></div>`,
     pos: `<div class="ved-row">${B('data-ved-move="0,-1" aria-label="上へ"', "↑")}${B('data-ved-move="0,1" aria-label="下へ"', "↓")}${B('data-ved-move="-1,0" aria-label="左へ"', "←")}${B('data-ved-move="1,0" aria-label="右へ"', "→")}${B('data-ved-move="reset"', "元の位置")}</div><small class="muted">画面の上で、指でずらしても動きます</small>`,
+    w: `<div class="ved-row">${B('data-ved-w="-1"', "狭く")}${B('data-ved-w="1"', "広く")}${r.w ? B('data-ved-w="reset"', "元の幅") : ""}<small class="muted">${wLabel(r)}</small></div>`,
+    lh: `<div class="ved-row">${B('data-ved-lh="-1"', "詰める")}${B('data-ved-lh="1"', "広げる")}<small class="muted">${lhLabel(r)}</small></div>`,
+    ls: `<div class="ved-row">${B('data-ved-ls="-1"', "詰める")}${B('data-ved-ls="1"', "広げる")}<small class="muted">${lsLabel(r)}</small></div>`,
     z: `<div class="ved-row">${B('data-ved-z="1"', "前面へ")}${B('data-ved-z="-1"', "背面へ")}</div>`,
     dur: `<div class="ved-row">${B('data-ved-dur="-0.5"', "−0.5秒")}<b>${tlv[ved.scene] ? tlv[ved.scene].d.toFixed(1) : "-"}秒</b>${B('data-ved-dur="0.5"', "＋0.5秒")}${ved.durations[ved.scene] ? B('data-ved-dur="auto"', "おまかせに戻す") : '<small class="muted">おまかせ</small>'}</div>`,
     bg: `<div class="ved-row">${B('data-ved-bg="-10"', "うすく")}${B('data-ved-bg="10"', "こく")}<small class="muted">${ved.bg}%</small></div>`,
@@ -2480,13 +3101,13 @@ function vedMobileHtml(labels, tlv, info, r, textOf) {
 }
 function drawVed() {
   let m = $("#vedModal"); if (!ved) { if (m) m.remove(); return; }
-  const raw = shopPosts().find(x => x.id === ved.post); if (!raw) return;
+  const raw = findPost(ved.post); if (!raw) return;
   const p = { ...postNow(raw), scenes: ved.scenes, durations: ved.durations };
   const tlv = animTimeline(ved.scenes, ved.durations);
   const labels = p.scenes.map((x, i) => i === 0 ? "タイトル" : i === p.scenes.length - 1 ? "締め" : x.includes("→") && p.theme === "faq" ? "質問" + i : "場面" + (i + 1));
   if (!m) { m = document.createElement("div"); m.id = "vedModal"; document.body.appendChild(m); }
   const info = ROLE_INFO[ved.role], r = ved.roles[ved.role] || {};
-  const textOf = () => { const t = ved.scenes[ved.scene] || ""; return ved.part != null ? (t.split("→")[ved.part] || "").trim() : t; };
+  const textOf = () => { const t = ved.scenes[ved.scene] || ""; return ved.part != null ? (t.split("→")[ved.part] || "").trim() : ved.scene === 0 ? t.replace(/→/g, "\n") : t; };   // タイトルの「見出し→補足」は欄では2行で見せる
   if (vedMobile()) { m.innerHTML = vedMobileHtml(labels, tlv, info, r, textOf); vedViewport(); return; }
   m.innerHTML = `<div class="ved-back"></div><div class="ved" role="dialog" aria-label="画面を見ながら直す">
     <div class="ved-stagewrap"><div class="ved-box">${vedStageHtml()}</div></div>
@@ -2497,11 +3118,14 @@ function drawVed() {
         ${ved.durations[ved.scene] ? `<button class="btn ghost" type="button" data-ved-dur="auto">おまかせ（${tlv[ved.scene].auto.toFixed(1)}秒）に戻す</button>` : '<small class="muted">おまかせ</small>'}<small class="muted">全体 ${tlv.length ? (tlv[tlv.length - 1].t0 + tlv[tlv.length - 1].d).toFixed(1) : 0}秒</small></div>
       <p class="small muted" style="margin:0">直したい文字や絵を、画面の上で押してください。</p>
       ${info ? `<div class="ved-tools"><b>${info[0]}</b>
-        ${info[1] === "text" ? `<label class="small">文字（Enterで改行）<textarea id="vedText" rows="3">${esc(textOf())}</textarea></label>` : ""}
+        ${info[1] === "text" ? `<label class="small">文字（Enterで改行）<textarea id="vedText" rows="3">${esc(textOf())}</textarea></label><div class="ved-row ved-span"><span class="small">なぞった所だけ大きさを変える</span><button class="btn ghost small" type="button" data-ved-span="-1">A−</button><button class="btn ghost small" type="button" data-ved-span="1">A＋</button></div><div class="ved-row ved-span"><span class="small">行間</span><button class="btn ghost small" type="button" data-ved-span-p="h:-1">詰める</button><button class="btn ghost small" type="button" data-ved-span-p="h:1">広げる</button><span class="small">字間</span><button class="btn ghost small" type="button" data-ved-span-p="k:-1">詰める</button><button class="btn ghost small" type="button" data-ved-span-p="k:1">広げる</button></div><small class="muted">文字を指でなぞって選んでから A＋（大きく）・A−（小さく）。押すたびに少しずつ変わります（《》の中が変わる所。《》を消すと元に戻ります）</small>` : ""}
         <div class="ved-row"><span>大きさ</span><button class="btn ghost" type="button" data-ved-size="-1">${info[1] === "text" ? "A−" : "小さく"}</button><button class="btn ghost" type="button" data-ved-size="1">${info[1] === "text" ? "A＋" : "大きく"}</button><small class="muted">${r.size ? (info[1] === "text" ? `${info[2] + r.size}px` : `${100 + r.size}%`) : "そのまま"}</small></div>
+        ${W_ROLES[ved.role] ? `<div class="ved-row"><span>幅</span><button class="btn ghost" type="button" data-ved-w="-1">狭く</button><button class="btn ghost" type="button" data-ved-w="1">広く</button>${r.w ? '<button class="btn ghost" type="button" data-ved-w="reset">元の幅</button>' : ""}<small class="muted">${wLabel(r)}</small></div>` : ""}
+        ${LH_BASE[ved.role] != null ? `<div class="ved-row"><span>行間</span><button class="btn ghost" type="button" data-ved-lh="-1">詰める</button><button class="btn ghost" type="button" data-ved-lh="1">広げる</button><small class="muted">${lhLabel(r)}</small></div>
+        <div class="ved-row"><span>字間</span><button class="btn ghost" type="button" data-ved-ls="-1">詰める</button><button class="btn ghost" type="button" data-ved-ls="1">広げる</button><small class="muted">${lsLabel(r)}</small></div>` : ""}
         <div class="ved-row"><span>位置</span><button class="btn ghost" type="button" data-ved-move="0,-1" aria-label="上へ">↑</button><button class="btn ghost" type="button" data-ved-move="0,1" aria-label="下へ">↓</button><button class="btn ghost" type="button" data-ved-move="-1,0" aria-label="左へ">←</button><button class="btn ghost" type="button" data-ved-move="1,0" aria-label="右へ">→</button><button class="btn ghost" type="button" data-ved-move="reset">元の位置</button></div>
         <div class="ved-row"><span>重なり</span><button class="btn ghost" type="button" data-ved-z="1">前面へ</button><button class="btn ghost" type="button" data-ved-z="-1">背面へ</button><small class="muted">${r.z != null ? (r.z >= 2 ? "文字より前" : r.z === 1 ? "まんなか" : r.z === 0 ? "文字より後ろ" : "カードより後ろ") : "そのまま"}</small></div>
-        <p class="small muted" style="margin:0">大きさ・位置・重なりは、ほかの投稿の同じ部分にも効きます。文字はこの投稿だけです。</p></div>`
+        <p class="small muted" style="margin:0">大きさ・幅・行間・字間・位置・重なりは、ほかの投稿の同じ部分にも効きます。文字はこの投稿だけです。</p></div>`
       : `<div class="ved-tools"><b>背景</b><div class="ved-row"><span>濃さ</span><button class="btn ghost" type="button" data-ved-bg="-10">うすく</button><button class="btn ghost" type="button" data-ved-bg="10">こく</button><small class="muted">${ved.bg}%</small></div></div>`}
       <p class="small muted" style="margin:0 0 -4px">この画面だけは、「保存する」を押すまで保存されません（いろいろ試してから決められるように）。</p>
       <div class="ved-row" style="margin-top:auto"><button class="btn" type="button" data-ved-save="1" ${dbState === "on" ? "" : "disabled"}>保存する</button><button class="btn ghost" type="button" data-ved-close="1">保存せずに閉じる</button></div>
@@ -2510,7 +3134,7 @@ function drawVed() {
 }
 document.addEventListener("click", async e => {
   const t = e.target;
-  if (t.closest("[data-ved-open]")) { const p = postNow(shopPosts().find(x => x.id === state.post)); if (p) openVed(animPost(p)); return; }
+  const vo = t.closest("[data-ved-open]"); if (vo) { const id = vo.dataset.vedOpen && vo.dataset.vedOpen !== "1" ? vo.dataset.vedOpen : state.post; const r0 = shopPosts().find(x => x.id === id); if (r0) openVed(animPost(postNow(r0))); return; }
   if (!ved) return;
   if (t.closest("[data-ved-close]")) { ved = null; drawVed(); return; }
   const tl0 = t.closest("[data-ved-tool]"); if (tl0) { ved.tool = tl0.dataset.vedTool; drawVed(); if (ved.tool === "text") { const ta = $("#vedText"); if (ta) ta.focus(); } return; }
@@ -2521,8 +3145,13 @@ document.addEventListener("click", async e => {
   if (el) { if (ved.role !== el.dataset.role) ved.tool = ""; ved.role = el.dataset.role; ved.part = el.dataset.part != null ? Number(el.dataset.part) : null; drawVed(); return; }
   if (t.closest(".ved-stage")) { ved.role = ""; drawVed(); return; }
   const r = () => (ved.roles[ved.role] = ved.roles[ved.role] || {});
+  const sp = t.closest("[data-ved-span]"); if (sp && ved.role) { vedSpan("s", Number(sp.dataset.vedSpan)); return; }
+  const spp = t.closest("[data-ved-span-p]"); if (spp && ved.role) { const [p, d] = spp.dataset.vedSpanP.split(":"); vedSpan(p, Number(d)); return; }
   const sz = t.closest("[data-ved-size]"); if (sz && ved.role) { const info = ROLE_INFO[ved.role]; r().size = (r().size || 0) + Number(sz.dataset.vedSize) * (info[1] === "text" ? 4 : 10);
     if (info[1] === "text" && info[2] + r().size < 42) r().size = 42 - info[2]; drawVed(); return; }
+  const wb = t.closest("[data-ved-w]"); if (wb && ved.role) { r().w = wb.dataset.vedW === "reset" ? 0 : Math.max(-400, Math.min(200, (r().w || 0) + Number(wb.dataset.vedW) * 40)); drawVed(); return; }   // 広くは画面の端の少し手前まで（+200px）
+  const lh = t.closest("[data-ved-lh]"); if (lh && ved.role) { const b = LH_BASE[ved.role]; r().lh = Math.round(Math.max(0.9 - b, Math.min(2.6 - b, (r().lh || 0) + Number(lh.dataset.vedLh) * 0.05)) * 100) / 100; drawVed(); return; }
+  const ls = t.closest("[data-ved-ls]"); if (ls && ved.role) { const b = LS_BASE[ved.role]; r().ls = Math.round(Math.max(-0.1 - b, Math.min(0.5 - b, (r().ls || 0) + Number(ls.dataset.vedLs) * 0.02)) * 100) / 100; drawVed(); return; }
   const mv = t.closest("[data-ved-move]"); if (mv && ved.role) { if (mv.dataset.vedMove === "reset") { r().dx = 0; r().dy = 0; } else { const [x, y] = mv.dataset.vedMove.split(",").map(Number); r().dx = (r().dx || 0) + x * 24; r().dy = (r().dy || 0) + y * 24; } drawVed(); return; }
   // 重なり：キャラクターはカードや文字の後ろ（-1）まで下げられる。文字はカードの後ろに隠れないよう 0 まで
   const zb = t.closest("[data-ved-z]"); if (zb && ved.role) { r().z = Math.max(ved.role.startsWith("chara") ? -1 : 0, Math.min(3, (r().z != null ? r().z : (ved.role.startsWith("chara") ? 2 : 1)) + Number(zb.dataset.vedZ))); drawVed(); return; }
@@ -2531,8 +3160,18 @@ document.addEventListener("click", async e => {
     drawVed(); return; }
   const bg = t.closest("[data-ved-bg]"); if (bg) { ved.bg = Math.max(0, Math.min(100, ved.bg + Number(bg.dataset.vedBg))); drawVed(); return; }
   if (t.closest("[data-ved-save]") && db) {
-    const raw = shopPosts().find(x => x.id === ved.post), p = postNow(raw), at = new Date().toISOString();
+    const raw = findPost(ved.post), p = postNow(raw), at = new Date().toISOString();
     try {
+      if (ved.post.startsWith("draft:")) {   // 構成（下書き）：文字と秒数は下書きに、大きさ・位置はアプリ全体の基本に
+        const d = drafts.find(x => x.id === ved.post.slice(6));
+        dlog("ved-save", { found: !!d, scenes: ved.scenes, scene: ved.scene });
+        if (d) { d.post.scenes = [...ved.scenes]; d.post.durations = { ...ved.durations }; await saveDraft(d); }
+        await db.collection("anim_tuning").doc("app").set({ ...(tuneDoc || {}), roles: ved.roles, bg: ved.bg, at });
+        const sv = (ved.scenes[ved.scene] || "").replace(/→/g, " ／ ").replace(/\n/g, " "); const k = ved.scene;
+        toast(`✓ 保存しました：「${plainScene(sv).slice(0, 30)}」`); ved = null; drawVed(); render(true);
+        setTimeout(() => { const fr = $("#sbBox" + k); if (fr) { fr.scrollIntoView({ block: "center", behavior: "smooth" }); fr.classList.add("sb-flash"); setTimeout(() => fr.classList.remove("sb-flash"), 1600); } }, 120);   // 直した絵コンテを光らせる
+        return;
+      }
       if (JSON.stringify(ved.scenes) !== JSON.stringify(p.scenes))
         await db.collection("post_edits").doc(ved.post).set({ post: ved.post, shop: state.shop, at, scenes: ved.scenes, caption: p.caption, original_scenes: raw.scenes, original_caption: raw.caption });
       await db.collection("anim_tuning").doc("app").set({ ...(tuneDoc || {}), roles: ved.roles, bg: ved.bg, at });
@@ -2543,9 +3182,30 @@ document.addEventListener("click", async e => {
     } catch (err) {}
   }
 });
+/* なぞった所だけ大きく：選んだ所を《+8:…》で囲む。もう一度押すとさらに大きく（－で小さく、0 になったら《》を外す） */
+const vedSel = () => { const ta = $("#vedText"); if (ta && ta.selectionEnd > ta.selectionStart) ved.sel = [ta.selectionStart, ta.selectionEnd]; };
+["select", "keyup", "pointerup", "touchend"].forEach(ev => document.addEventListener(ev, e => { if (ved && e.target && e.target.id === "vedText") vedSel(); }));
+document.addEventListener("selectionchange", () => { if (ved && document.activeElement && document.activeElement.id === "vedText") vedSel(); });
+const SPAN_STEP = { s: 8, h: 0.05, k: 0.02 }, SPAN_MIN = { s: -40, h: -0.6, k: -0.1 }, SPAN_MAX = { s: 200, h: 1, k: 0.5 };
+function vedSpan(prop, dir) {
+  const ta = $("#vedText"); if (!ta) return;
+  let [a, b] = ta.selectionEnd > ta.selectionStart ? [ta.selectionStart, ta.selectionEnd] : (ved.sel || [0, 0]);
+  let v = ta.value; if (b <= a) { toast("変えたい文字を、指でなぞって選んでから押してください"); return; }
+  let hit = null, m; SPAN_RE.lastIndex = 0;
+  while ((m = SPAN_RE.exec(v))) { const s0 = m.index, e0 = s0 + m[0].length; if (a < e0 && b > s0) { hit = { s0, e0, sp: specParse(m[1]), body: m[2] }; break; } }   // 選んだ所が《》に重なっていたら、その《》の大きさを変える
+  let ns, ne;
+  const bump = sp => { const o = { ...sp }; o[prop] = Math.round(Math.max(SPAN_MIN[prop], Math.min(SPAN_MAX[prop], (o[prop] || 0) + dir * SPAN_STEP[prop])) * 100) / 100; return o; };
+  if (hit) { const f = specFmt(bump(hit.sp)); const rep2 = f ? `《${f}:${hit.body}》` : hit.body;
+    v = v.slice(0, hit.s0) + rep2 + v.slice(hit.e0); ns = hit.s0; ne = hit.s0 + rep2.length; }   // 小さくは -40px まで（読めなくならないように）
+  else { const body = plainScene(v.slice(a, b)).replace(/[《》]/g, ""); if (!body.trim()) return; const w = `《${specFmt(bump({}))}:${body}》`;
+    v = v.slice(0, a) + w + v.slice(b); ns = a; ne = a + w.length; }
+  ta.value = v; ta.dispatchEvent(new Event("input", { bubbles: true }));
+  ved.sel = [ns, ne]; ta.setSelectionRange(ns, ne);
+}
 document.addEventListener("input", e => {
   if (e.target.id !== "vedText" || !ved) return;
-  const v = e.target.value.replace(/→/g, "");   // 改行はそのまま残す（Enterで改行）
+  const v = e.target.value.replace(/→/g, ""); ved.sel = null;   // 改行はそのまま残す（Enterで改行）
+  clearTimeout(ved.logT); ved.logT = setTimeout(() => dlog("ved-input", { post: ved && ved.post, scene: ved && ved.scene, part: ved && ved.part, value: v }), 800);
   if (ved.part != null) { const ps = (ved.scenes[ved.scene] || "").split("→"); ps[ved.part] = v; ved.scenes[ved.scene] = ps.join("→"); } else ved.scenes[ved.scene] = v;
   vedRefreshStage();
 });
@@ -2612,7 +3272,7 @@ function musicOf(p) {
   const st = styleOf(p.id), K = karteNow(state.shop);
   const tone = (K.karte.find(r => r[0] === "話し方") || [])[2] || K.tone || "";
   const [auto, why] = chooseLook(K.industry, tone, null);
-  const m = st.music || "auto";
+  const m = st.music || p.music || "auto";   // p.music：②で構成の前に選んだもの
   if (m === "none") return { choice: m, src: "", label: "なし" };
   if (m.startsWith("asset:")) return { choice: "mine", src: "/_blob/" + m.slice(6), label: "自分の曲" };
   const k = m === "auto" ? auto : m;
@@ -2623,10 +3283,10 @@ const MUSIC_OPTS = { vol: 45, start: 0, fadeIn: 0.5, fadeOut: 2 };
 const MUSIC_FIELDS = [["vol", "音量（%）", 0, 100, 5], ["start", "曲のどこから始めるか（秒）", 0, 30, 1], ["fadeIn", "はじめのフェードイン（秒）", 0, 3, 0.5], ["fadeOut", "最後のフェードアウト（秒）", 0, 6, 0.5]];
 function musicOpts(p) { const o = styleOf(p.id).musicOpts || {}; const n = narrOf(p).choice !== "none"; return { ...MUSIC_OPTS, vol: n ? 20 : 45, ...o }; }
 function narrOf(p) {
-  const n = styleOf(p.id).narr || "none";
+  const n = styleOf(p.id).narr || p.narr || "none";
   return n.startsWith("asset:") ? { choice: "mine", src: "/_blob/" + n.slice(6) } : { choice: n, src: "" };
 }
-const speakText = t => t.replace(/→/g, "。").replace(/\n/g, "");
+const speakText = t => plainScene(t).replace(/→/g, "。").replace(/\n/g, "");
 function soundPanel(p) {
   const mu = musicOf(p), na = narrOf(p), on = dbState === "on";
   return `<div class="sound">
@@ -2636,6 +3296,7 @@ function soundPanel(p) {
       ${MUSIC_FIELDS.map(([k, label, min, max, step]) => { const v = musicOpts(p)[k]; return `<label class="tune-row"><span>${label}<b>${v}</b></span><input type="range" data-mopt="${k}" min="${min}" max="${max}" step="${step}" value="${v}" ${on ? "" : "disabled"}></label>`; }).join("")}
       <small class="muted">ナレーションがあるときは、声が聞こえるように音量を下げています。</small></details>` : ""}
     <div class="ved-row"><span>ナレーション</span>${on ? `<select id="narrSel"><option value="none" ${na.choice === "none" ? "selected" : ""}>なし</option><option value="ai" ${na.choice === "ai" ? "selected" : ""}>AIの声で読む</option>${na.choice === "mine" ? '<option value="mine" selected>自分の声</option>' : ""}</select>` : ""}</div>
+    ${na.choice === "ai" ? '<small class="muted">▶で再生すると、動画の文字をAIの声が読み上げます。ほかにすることはありません。</small>' : ""}
     ${on && assets ? `<label class="btn ghost small-btn">自分の声を上げる<input type="file" accept="audio/*,video/mp4" data-sound-up="narr" hidden></label><small class="muted" id="soundStatus">スマホのボイスメモで録った声を上げてください（本番のアプリでは、この画面で録音できるようにします）</small>` : ""}
   </div>`;
 }
@@ -2648,7 +3309,7 @@ document.addEventListener("change", async e => {
   if (up && e.target.files.length && assets) {
     const st = $("#soundStatus"); if (st) st.textContent = "上げています…";
     try { const r = await assets.upload(e.target.files[0]); saveStyle({ [up]: "asset:" + r.id }); }
-    catch (err) { if (st) st.textContent = "この形式は上げられませんでした。mp3 か、スマホで録った動画（mp4）にしてみてください。"; }
+    catch (err) { if (st) st.textContent = upMsg(err, "この形式は上げられませんでした。mp3 か、スマホで録った動画（mp4）にしてみてください。"); }
   }
 });
 
@@ -2683,7 +3344,7 @@ function faqScenes(caption, ai) {
   if (pairs.length < 2) return null;
   const sent = t => t.match(/[^。！？!?]+[。！？!?]?/g) || [t];
   const qs = pairs.map(([q, a]) => { const ss = sent(a).map(x => x.trim()).filter(Boolean);
-    return [q, ss[0] || a, ss.slice(1).join("")].filter(Boolean).join("→"); });
+    return [q, ss[0] || a].filter(Boolean).join("→"); });   // 答えの残り（理由・具体）は投稿文だけに（2026-11-08 真由美さん。engine.faq_scenes と同じ）
   ai = (ai || []).filter(Boolean);
   const head = ai[0] && !/[？?]/.test(ai[0].split("→")[0]) ? ai[0] : "よくある質問→よくいただく質問をまとめました";
   const last = ai.length > 1 ? ai[ai.length - 1] : "";
@@ -2696,18 +3357,18 @@ function animPost(p) {
   if (p.edited) return p;
   if (src === "caption") return { ...p, scenes: captionScenes(p) };
   if (st.animScenes) return { ...p, scenes: st.animScenes };
-  const fq = p.theme === "faq" ? faqScenes(p.caption, p.scenes) : null;   // 前に作った質問まとめも、ここで組み直して見せる
+  const fq = p.theme === "faq" && !p.fromDraft ? faqScenes(p.caption, p.scenes) : null;   // 構成で確かめて直した動画は、そのままの文字で   // 前に作った質問まとめも、ここで組み直して見せる
   return fq ? { ...p, scenes: fq } : p;
 }
-const coverage = p => { const body = p.caption.split("\n").filter(l => !/^\s*#/.test(l)).join(""); return body ? p.scenes.reduce((n, x) => n + x.replace(/→/g, "").length, 0) / body.length : 1; };
+const coverage = p => { const body = p.caption.split("\n").filter(l => !/^\s*#/.test(l)).join(""); return body ? p.scenes.reduce((n, x) => n + plainScene(x).replace(/→/g, "").length, 0) / body.length : 1; };
 /* いいところを多めに入れて、動画の文字だけ作り直す（投稿文が材料。投稿文にないことは足さない） */
 /* 動画の文字（台本）は、仕上がった投稿文から別に書く。そのあと動画の文字だけを校閲して、だめなら書き直す（2026-11-07 真由美さん A）
    reelstudio/engine.py の SCRIPT_RULES・write_script と同じに保つ */
 const SCRIPT_RULES = `- 見る人は、音を出さずにスマホで流し見しています。1場面に伝えることは1つ。
 - どの場面も、その場面だけ読んで意味がわかる言葉にする。文の途中で切らない（「〜で」「〜に」「〜を」で終わらせない）。
 - 場面と場面は話がつながる順に並べる。流れの目安：つかみ（読む人の悩み・問いかけ・意外な一言）→ 伝えたいこと → 理由・具体 → 読む人の得 → どうしたらいいか。
-- 1場面は「見出し→補足」の形にしてよい。見出しは15文字くらいまでで、それだけで意味が通る言葉。補足は見出しを受けて、理由や具体を1〜2文で。
-- 投稿文のいいところ（理由・具体・読む人の得）を多めに入れる。結論だけに縮めない。投稿文に書いていないことは足さない。
+- 1場面は「見出し→補足」の形にしてよい。見出しは15文字くらいまでで、それだけで意味が通る言葉。補足は見出しを受けた短いひとこと（25文字くらいまで）。
+- 動画は「つかみと要点」だけをシンプルに。くわしい理由や具体は投稿文に任せる。投稿文の文をそのまま写さず、短く言い換える。投稿文に書いていないことは足さない。
 - 動画では料金表は見えない。「料金はこちら」「投稿文でご確認ください」「下記」のような、動画だけ見ると意味のない言葉は使わない。料金の数字も書かない（料金に触れるなら「くわしい料金は投稿文で」とだけ）。
 - 「①②③」や同じ言い出し（「ご協力いただきたいこと」など）のくり返しは避ける。
 - 最後の場面は、見た人がすることがわかる呼びかけにする（相談・メッセージなど、投稿文にあるものだけ）。屋号や住所だけで終わらせない。`;
@@ -2784,16 +3445,43 @@ function materialsPanel(p, mode) {
       <label class="small"><b>どう使う？</b>（なくてもOK）<textarea id="matNote" rows="2" placeholder="例：右下に大きく／走ってきて止まる感じで／うすく透かして"></textarea></label>
       <div class="row-btns"><button class="btn" type="button" data-mat-use="1" ${can ? "" : "disabled"}>この使い方で決める</button>`}
       ${p ? "" : '<div class="row-btns">'}<button class="btn ghost" type="button" data-mat-pick="">やめる</button>${can && !pick.id.startsWith("m:") && !String(pick.id).includes("__d") ? `<button class="linkish" type="button" data-mat-remove="${pick.id}">一覧から外す</button>` : ""}</div></div>` : "";
+  // 一覧からまとめて選ぶ（2026-11-08 真由美さん：素材一覧から3枚まとめて選んで、この動画の写真・動画の枠に入れたい）
+  const canPick = mode === "media" && p && f && can, mpick = canPick && state.mpick && state.mpick.post === p.id ? state.mpick.ids : null;
+  const pickBar = !canPick ? "" : mpick
+    ? `<div class="mpick-bar"><b>選んだ順に番号がつきます（<span id="mpickCount">${mpick.length}</span>／${f.shots.length}）</b><span class="row-btns"><button class="btn small" type="button" data-mpick-go="1" ${mpick.length ? "" : "disabled"}>この順で入れる</button><button class="btn ghost small" type="button" data-mpick-cancel="1">やめる</button></span></div>`
+    : `<button class="btn ghost small" type="button" data-mpick-start="1">☑ 一覧からまとめて選ぶ（${f.shots.length}枚まで）</button>`;
   return `<div class="mat-panel">${used}
-    <div class="small">素材を押すと、どこに・何として・どう使うかを決められます。</div>
-    ${(() => { const m = mainOf(state.shop), mainIds = new Set([m.op, m.ed, ...m.charas, ...m.bgs, ...m.custom.flatMap(c => c.ids)].filter(Boolean)), btn = it => `<button type="button" class="cast-th mat-th" data-mat-pick="${esc(it.id)}" aria-pressed="${it.id === state.matPick}">${thumbOf(it)}</button>`;
+    <div class="small">${mpick ? "入れたい写真・動画を、入れたい順に押してください。もう一度押すと外れます。" : "素材を押すと、どこに・何として・どう使うかを決められます。"}</div>
+    ${pickBar}
+    ${(() => { const m = mainOf(state.shop), mainIds = new Set([m.op, m.ed, ...m.charas, ...m.bgs, ...m.custom.flatMap(c => c.ids)].filter(Boolean)), btn = it => { if (mpick) { const k = mpick.indexOf(it.id), ok = !!it.asset;   // まとめて選ぶとき：押した順に番号
+          return `<button type="button" class="cast-th mat-th mpick" data-mpick-toggle="${esc(it.id)}" aria-pressed="${k >= 0}" ${ok ? "" : "disabled title=\"はじめからの絵は場面の写真には入れられません\""}>${thumbOf(it)}${k >= 0 ? `<b class="mpick-n">${k + 1}</b>` : ""}</button>`; }
+        return `<button type="button" class="cast-th mat-th" data-mat-pick="${esc(it.id)}" aria-pressed="${it.id === state.matPick}">${thumbOf(it)}</button>`; };
       const mains = items.filter(it => mainIds.has(it.id)), others = items.filter(it => !mainIds.has(it.id));
       return (mains.length ? `<div class="small"><b>主に使う素材</b></div><div class="mat-grid">${mains.map(btn).join("")}</div>` : "") + `<div class="small"><b>素材一覧</b></div><div class="mat-grid">${others.map(btn).join("")}`; })()}
       ${can && assets ? `<label class="cast-th mat-add" title="素材を上げる"><span>＋<br>この端末から</span><input type="file" accept="image/*,video/mp4,video/webm" multiple data-mat-upload="1" hidden></label>` : ""}</div>
-    ${sheet}
+    ${mpick ? "" : sheet}
     <small class="muted" id="matStatus">写真・イラスト・壁紙・動画、なんでも上げておけます。上げるときは何も決めなくてOK。</small></div>`;
 }
 document.addEventListener("click", async e => {
+  const t = e.target;
+  if (t.closest("[data-mpick-start]")) { state.mpick = { post: state.post, ids: [] }; state.matPick = ""; render(true); return; }
+  if (t.closest("[data-mpick-cancel]")) { state.mpick = null; render(true); return; }
+  const tg = t.closest("[data-mpick-toggle]");
+  if (tg && state.mpick) { const raw = shopPosts().find(x => x.id === state.post), f = raw && GUIDE.formats.find(x => x.themes.includes(raw.theme)), ids = state.mpick.ids, id = tg.dataset.mpickToggle, k = ids.indexOf(id);
+    if (k >= 0) ids.splice(k, 1); else if (f && ids.length >= f.shots.length) { toast(`${f.shots.length}枚までです。外してから選んでください`); return; } else ids.push(id);
+    // 画面全体は描き直さず、番号だけその場で変える（2026-11-11 真由美さん：スマホで一気に選べない。描き直すと位置が飛んで押しにくかった）
+    document.querySelectorAll("[data-mpick-toggle]").forEach(el => { const j = ids.indexOf(el.dataset.mpickToggle); el.setAttribute("aria-pressed", j >= 0);
+      let b = el.querySelector(".mpick-n"); if (j >= 0) { if (!b) { b = document.createElement("b"); b.className = "mpick-n"; el.appendChild(b); } b.textContent = j + 1; } else if (b) b.remove(); });
+    const cn = $("#mpickCount"); if (cn) cn.textContent = ids.length;
+    const go = document.querySelector("[data-mpick-go]"); if (go) go.disabled = !ids.length;
+    return; }
+  if (t.closest("[data-mpick-go]") && state.mpick && db) {
+    const raw = shopPosts().find(x => x.id === state.post), f = raw && GUIDE.formats.find(x => x.themes.includes(raw.theme)); if (!f) return;
+    const items = libraryItems(state.post), n = f.shots.length, used = new Set(mediaFor(state.post, f.id).filter(m => m.asset).map(m => m.shot));
+    const order = [...Array(n).keys()].filter(i => !used.has(i)).concat([...Array(n).keys()].filter(i => used.has(i)));   // 空いている枠から
+    let c = 0; for (const id of state.mpick.ids) { const it = items.find(x => x.id === id); if (!it || !it.asset || c >= n) continue; await setSlot(state.post, f.id, order[c++], { asset: it.asset, kind: it.kind }); }
+    state.mpick = null; toast(`✓ ${c}枚を入れました`); render(true);
+    setTimeout(() => { const el = document.querySelector(".easy-slots"); if (el) el.scrollIntoView({ block: "center", behavior: "smooth" }); }, 120); return; }
   const pk = e.target.closest("[data-mat-pick]"); if (pk) { state.matPick = state.matPick === pk.dataset.matPick ? "" : pk.dataset.matPick; render(true); return; }
   const nn = e.target.closest("[data-mat-none]"); if (nn && state.post) { const st = styleOf(state.post); await saveStyle({ cast: { ...(st.cast || {}), [nn.dataset.matNone]: "none" } }); return; }
   const rs = e.target.closest("[data-mat-reset]"); if (rs && state.post) { const st = styleOf(state.post), c = { ...(st.cast || {}) }, n = { ...(st.castNotes || {}) }; delete c[rs.dataset.matReset]; delete n[rs.dataset.matReset]; await saveStyle({ cast: c, castNotes: n }); return; }
@@ -2829,7 +3517,7 @@ document.addEventListener("change", async e => {
     try { if (files[i].size > 20 * 1024 * 1024) throw { code: "too_large" };
       const r = await assets.upload(files[i]);
       await db.collection("brand_assets").doc(`${state.shop}__u${Date.now()}${i}`).set({ shop: state.shop, asset: r.id, kind: r.contentType.startsWith("video") ? "video" : "image", scenes: [], note: "", at: new Date().toISOString() });
-    } catch (err) { if (st) st.textContent = "上げられないファイルがありました（写真はJPEG・PNG、動画はMP4。20MBまで）"; }
+    } catch (err) { if (st) st.textContent = upMsg(err, "上げられないファイルがありました（写真はJPEG・PNG、動画はMP4。20MBまで）"); toast(upMsg(err, "上げられないファイルがありました")); }
   }
   toast("✓ 素材一覧に入れました");
 });
@@ -2862,8 +3550,8 @@ function animPanel(p) {
     </div>
     ${p.theme === "faq" && !p.scenes.some(x => x.includes("→")) ? `<p class="small" style="margin:0;padding:8px 10px;border-radius:8px;background:var(--price-bg);color:var(--price-ink)">この投稿は前の作り方（3場面・答えだけ）なので、中身が短く、理由も出ません。上の「AIでもう1本作る」で作り直すと、3問×「質問→答え→どうするか」になります。</p>` : ""}
     <p class="small muted" style="margin:0">文字は、インスタの名前・投稿文・ボタンで隠れない場所に置いています。動画ファイルにするのは本番のアプリから。</p>
-    <div class="ved-row small"><span>動画の文字</span>${dbState === "on" ? `<select id="textSrc"><option value="ai" ${(styleOf(p.id).textsrc || "ai") === "ai" ? "selected" : ""}>おまかせ（いいところを選ぶ）</option><option value="caption" ${styleOf(p.id).textsrc === "caption" ? "selected" : ""}>投稿文ほぼそのまま</option></select>` : ""}<small class="muted">${p.edited ? "手で直した文字を使っています" : `${p.scenes.length}場面・投稿文の${Math.round(coverage(p) * 100)}%`}</small></div>
-    ${!p.edited && (styleOf(p.id).textsrc || "ai") === "ai" && coverage(p) < 0.35 && sample && dbState === "on" ? `<div class="ved-row small" style="background:var(--price-bg);color:var(--price-ink);border-radius:8px;padding:6px 8px">動画の文字が少なめです（投稿文の${Math.round(coverage(p) * 100)}%）。<button class="btn ghost small-btn" type="button" data-remake="1">いいところを多めに入れて作り直す</button><span id="remakeStatus"></span></div>` : ""}
+    <div class="ved-row small"><span>動画の文字</span>${dbState === "on" ? `<select id="textSrc"><option value="ai" ${(styleOf(p.id).textsrc || "ai") === "ai" ? "selected" : ""}>おまかせ（要点をシンプルに）</option><option value="caption" ${styleOf(p.id).textsrc === "caption" ? "selected" : ""}>投稿文ほぼそのまま</option></select>` : ""}<small class="muted">${p.edited ? "手で直した文字を使っています" : `${p.scenes.length}場面・投稿文の${Math.round(coverage(p) * 100)}%`}</small></div>
+    ${false /* 「動画の文字が少なめ」の知らせは 2026-11-08 にやめた（動画はシンプルでよい） */ ? `<div class="ved-row small" style="background:var(--price-bg);color:var(--price-ink);border-radius:8px;padding:6px 8px">動画の文字が少なめです（投稿文の${Math.round(coverage(p) * 100)}%）。<button class="btn ghost small-btn" type="button" data-remake="1">いいところを多めに入れて作り直す</button><span id="remakeStatus"></span></div>` : ""}
     <p class="small muted" style="margin:0">ここの設定（文字・音楽・ナレーション・OP・ED）は、変えるとすぐ自動で保存されます。</p>
     <details class="cast" open><summary><b>素材（絵・背景・写真）</b> <span class="small muted">（この動画だけ）</span></summary>${materialsPanel(p, "anim")}</details>
     ${soundPanel(p)}
@@ -2885,7 +3573,12 @@ function tunePanel() {
 let player = null;
 /* 再生中に db から知らせが来ても、画面を作り直さない（作り直すと再生中の動画が消えて音だけ残る）。止まったらまとめて描き直す */
 let snapPending = false;
-function renderSnap() { if (player && document.querySelector("#anBox")) { snapPending = true; return; } render(true); }
+function renderSnap() { if (player && document.querySelector("#anBox")) { snapPending = true; return; }
+  // 文字を打っている途中は描き直さない（打った文字・キーボードが消えないように）。欄を離れたらまとめて描き直す
+  const ae = document.activeElement;
+  if (ae && ae.matches && ae.matches("#view textarea, #view input[type=text]")) { if (!typingWait) { typingWait = true; ae.addEventListener("blur", () => setTimeout(() => { typingWait = false; renderSnap(); }, 50), { once: true }); } return; }
+  render(true); }
+let typingWait = false;
 function stopPlayer() {
   if (snapPending) { snapPending = false; setTimeout(() => { if (!player) render(true); }, 0); }
   if (!player) return;
@@ -2900,7 +3593,7 @@ document.addEventListener("click", e => {
   if (!e.target.closest("[data-anim-play]")) return;
   // 画面に出ている1本を再生する（開いている動画がまだ読み込まれていないときに、見つからずに止まらないように）
   const want = (e.target.closest("#anBox") || {}).dataset?.post || state.post;
-  const r0 = shopPosts().find(x => x.id === want) || shopPosts().find(x => x.id === state.post); if (!r0) { toast("動画がまだ読み込まれていません。少し待ってからもう一度押してください"); return; }
+  const r0 = findPost(want) || shopPosts().find(x => x.id === state.post); if (!r0) { toast("動画がまだ読み込まれていません。少し待ってからもう一度押してください"); return; }
   const p0 = postNow(r0);
   const p = animPost(p0);
   const bx = $("#anBox"), stage = $("#anStage"), vid = $("#anVid"), cover = $("#anCover"); if (!bx || !stage || !vid || !cover) return;
@@ -3034,6 +3727,8 @@ document.addEventListener("click", async e => {
   try {
     const post = await generatePost(shop, theme, opts, step);
     if (e.target.closest("[data-plan]")) {   // AI自動作成：まず構成（下書き）。動画にするのは確かめてから
+      post.op = preOp(theme);   // ②で選んだ OP・ED
+      { const ps = preSound(theme); post.music = ps.music; post.narr = ps.narr; }   // ②で選んだ音楽・ナレーション
       await db.collection("drafts").doc(`${shop}__${theme}`).set({ shop, theme, post, at: new Date().toISOString() });
       drafts = drafts.filter(d => d.id !== `${shop}__${theme}`).concat([{ id: `${shop}__${theme}`, shop, theme, post }]);
       state.makeTheme = theme; saveUi(); state.genStatus = "構成ができました。下で確かめて、直したいところを直してください。"; state.genFix = "";
@@ -3179,7 +3874,7 @@ render();
 #tour .t-hole.none { left: 50%; top: 40%; width: 0; height: 0; outline: 0; }
 #tour .t-card { position: fixed; left: 50%; transform: translateX(-50%); width: min(460px, calc(100% - 24px)); display: flex; gap: 10px; align-items: flex-end; pointer-events: auto; }
 #tour .t-card.bottom { bottom: max(14px, env(safe-area-inset-bottom)); }
-#tour .t-card.top { top: max(14px, env(safe-area-inset-top)); }
+#tour .t-card.top { top: max(14px, var(--sat)); }
 #tour .t-chara { width: 76px; height: 76px; flex: none; object-fit: contain; border-radius: 50%; background: var(--surface); border: 3px solid var(--accent); padding: 4px; box-shadow: 0 4px 12px rgba(0,0,0,.35); }
 #tour .t-bubble { flex: 1; background: var(--surface); color: var(--ink); border: 3px solid var(--accent); border-radius: 20px 20px 20px 6px; padding: 12px 14px; font-size: 15px; line-height: 1.7; box-shadow: 0 8px 24px rgba(0,0,0,.3); }
 #tour .t-bubble b { color: var(--accent); }
@@ -3250,6 +3945,8 @@ render();
 /* 話して入力（2026-11-07 真由美さん：打つだけじゃなく、マイクで喋って入力したい） */
 #micBtn { position: fixed; z-index: 8000; display: none; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 13px; font-weight: 700; background: var(--accent); color: #fff; box-shadow: 0 4px 12px rgba(0,0,0,.25); cursor: pointer; }
 #micBtn.on { display: inline-flex; }
+#micGuide { position: fixed; z-index: 8001; left: 12px; right: 12px; top: calc(var(--top-h, 60px) + 8px); display: none; background: var(--surface, #fff); color: var(--ink, #333); border: 2px solid var(--accent); border-radius: 16px; padding: 12px 14px; font-size: 14px; line-height: 1.6; box-shadow: 0 8px 24px rgba(0,0,0,.2); }
+#micGuide.on { display: block; } #micGuide small { color: var(--muted, #777); } #micGuide button { margin-top: 8px; border: 0; border-radius: 999px; padding: 6px 18px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; }
 #micBtn.rec { background: #c0392b; animation: micPulse 1.2s ease-in-out infinite; }
 @keyframes micPulse { 50% { box-shadow: 0 0 0 8px rgba(192, 57, 43, .25); } }
 @media (prefers-reduced-motion: reduce) { #micBtn.rec { animation: none; } }
@@ -3257,7 +3954,12 @@ render();
 <script>
 (function () {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) return;   // 使えないブラウザでは出さない（スマホのキーボードのマイクで話して入力できる）
+  // iPhone・iPad（2026-11-19 真由美さん：iPhone で入力できない）：ブラウザの聞き取りは Claude アプリの中などで動かないことが多い
+  // → iPhone では押すとキーボードのマイクの使い方を出す（キーボードの音声入力はどの画面でも使えて、聞き取りもきれい）
+  const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const ANDROID = /Android/i.test(navigator.userAgent);   // 2026-11-19 真由美さん A：Android も iPhone と同じく、キーボードのマイクの案内
+  const PHONE = IOS || ANDROID;
+  if (!SR && !PHONE) return;   // 使えないブラウザでは出さない
   const btn = document.createElement("button"); btn.id = "micBtn"; btn.type = "button"; btn.textContent = "🎤 話して入力";
   document.addEventListener("DOMContentLoaded", () => document.body.appendChild(btn)); if (document.body) document.body.appendChild(btn);
   let field = null, rec = null, base = "", hideT = null;
@@ -3275,7 +3977,15 @@ render();
   addEventListener("scroll", place, true); addEventListener("resize", place); if (window.visualViewport) visualViewport.addEventListener("resize", place);
   btn.addEventListener("pointerdown", e => e.preventDefault());   // 押しても入力欄からフォーカスを外さない
   function stop() { if (rec) { try { rec.stop(); } catch (e) {} } }
+  const guide = document.createElement("div"); guide.id = "micGuide";
+  guide.innerHTML = ANDROID
+    ? "<b>🎙 キーボードのマイクで話して入力できます</b><br>文字の欄を押してキーボードを出し、<b>キーボードの上か右上のマイク</b>を押して話してください。話し終わったら、もう一度マイクを押すと止まります。<br><small>マイクが無いとき：キーボードの ⚙（設定）→「音声入力」をオン（機種によって場所がちがいます）</small><br><button type=\"button\">わかった</button>"
+    : "<b>🎙 iPhone は、キーボードのマイクで話して入力できます</b><br>文字の欄を押してキーボードを出し、<b>右下（または左下）のマイク</b>を押して話してください。話し終わったら、もう一度マイクかキーボードを押すと止まります。<br><small>マイクが無いとき：iPhone の 設定 → 一般 → キーボード →「音声入力」をオン</small><br><button type=\"button\">わかった</button>";
+  document.addEventListener("DOMContentLoaded", () => document.body.appendChild(guide)); if (document.body) document.body.appendChild(guide);
+  guide.addEventListener("pointerdown", e => e.preventDefault());
+  guide.addEventListener("click", e => { if (e.target.closest("button")) guide.classList.remove("on"); });
   btn.addEventListener("click", () => {
+    if (PHONE || !SR) { guide.classList.add("on"); return; }
     if (rec) return stop();
     if (!field) return;
     const f = field; base = f.value ? f.value.replace(/\s*$/, "") + (f.tagName === "TEXTAREA" ? "\n" : " ") : "";
